@@ -1,0 +1,642 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{microtype}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{hyperref}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\begin{document}
+
+\title{Q-TDAW: Quantum-Inspired Trust- and Drift-Aware Weighting for Byzantine-Resilient Federated Intrusion Detection in Non-Stationary IoT Networks}
+
+\author{POUYA~DERAKHSHAN~BARJOEI$^{1,2}$ AND MAHDI~LAKI~MAHALEH$^{3}$%
+\\[4pt]
+{\small $^{1}$Department of Electrical Engineering, SR.C., Islamic Azad University, Tehran, Iran\\
+$^{2}$Artificial Intelligence and Data Analysis Research Center, SR.C., Islamic Azad University, Tehran, Iran\\
+$^{3}$Department of Computer Sciences, SR.C., Islamic Azad University, Tehran, Iran\\[3pt]
+Corresponding author: Pouya Derakhshan Barjoei (e-mail: pouya.derakhshan@srbiau.ac.ir).}}
+
+\maketitle
+
+\begin{abstract}
+Federated Intrusion Detection Systems (FIDS) enable distributed Internet of Things (IoT) and Integrated Sensing and Communication (ISAC) devices to collaboratively learn attack detectors without exposing raw network telemetry. However, practical deployments face a fundamental robustness--adaptability dilemma: under non-independent and identically distributed (Non-IID) traffic and abrupt concept drift, legitimate updates from drifting clients geometrically resemble malicious poisoning updates. Existing Byzantine-robust aggregators (e.g., Multi-Krum and Trimmed Mean) require an \emph{a priori} upper bound $f$ on the number of attackers and suffer severe degradation under stealthy colluding attacks such as A Little Is Enough (ALIE), collusion-aware cosine filters such as FoolsGold retain non-trivial malicious weight under Non-IID drift, and reputation-based defenses remain vulnerable to self-reported metric spoofing and sample-size inflation. To resolve this tension without requiring a trusted server-side root dataset or prior knowledge of $f$, we propose \textbf{Q-TDAW} (Quantum-Inspired Trust- and Drift-Aware Weighting), a server-side aggregation framework grounded in leave-one-out (LOO) tri-channel interferometry and unitary qubit-inspired trust-state evolution. Specifically, Q-TDAW extracts three leave-one-out (LOO) peer-referenced anomaly signals with robust population calibration---classifier-head directional opposition, full-update Euclidean energy excess, and Fisher-$z$ angular phase-locking calibrated via a lower semi-median absolute deviation (semi-MAD) estimator---and maps them onto an interferometric phase $\phi_i \in [0,\pi]$. Born-rule interference probabilities ($\cos^2(\phi_i/2)$ and $\sin^2(\phi_i/2)$) then drive a drift-protected unitary rotation $R_y$ over each client's trust state $\theta_i \in [0,\pi/2]$, suppressing colluding attackers while preserving benign concept-drift adaptation, complemented by median-based update norm capping. Evaluated across five independent trials on realistic Non-IID partitions ($\alpha = 0.3$) of CIC-IoT-2023 ($60{,}568$ samples, $46$ features) under simultaneous concept drift and $30\%$ adaptive Byzantine adversaries, Q-TDAW achieves $83.38 \pm 1.59\%$ Post-F1 and $87.47 \pm 6.07\%$ Shift-F1 with $0.00 \pm 0.00\%$ malicious weight share under ALIE collusion---outperforming Multi-Krum ($49.76\%$) and Trimmed Mean ($56.91\%$) even when both baselines are granted exact oracle knowledge of $f=6$ ($45.16\%$ and $58.22\%$ Post-F1, respectively)---and reduces malicious aggregation-weight share significantly below collusion-aware FoolsGold ($0.00\%$ vs.\ $10.88 \pm 5.53\%$, $p = 0.0117$, paired $t$-test). Under Adaptive Sign-Flip, Q-TDAW attains $83.29 \pm 1.56\%$ Post-F1, reduces malicious weight to $3.38 \pm 1.82\%$, and preserves $37.86 \pm 10.22\%$ honest-drift weight share, with no statistically significant difference detected in the drift-only control ($83.22\%$ vs.\ $83.33\%$ for FedAvg) with $136\text{--}139~\text{ms}$ measured server-side aggregation latency per round. A three-parameter sensitivity sweep across $\lambda_\phi$, $\gamma_{\mathrm{prot}}$, and $\kappa$ confirms broad operating stability, while transparently documenting an outlier failure under adaptive label-flipping ($75.05 \pm 18.58\%$ Post-F1, $13.40 \pm 19.17\%$ MalW) caused by Non-IID consensus hijacking. Because LOO interferometry inspects individual client updates, Q-TDAW is not directly compatible with black-box secure aggregation that conceals per-client updates.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Federated learning, intrusion detection systems, Byzantine resilience, concept drift, quantum-inspired aggregation, ALIE collusion, Internet of Things, Non-IID data.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+The proliferation of heterogeneous Internet of Things (IoT) deployments and emerging Integrated Sensing and Communication (ISAC) edge infrastructures \cite{liu2022isac} has vastly expanded the attack surface for volumetric denial-of-service, botnet propagation, and credential brute-forcing campaigns \cite{neto2023ciciot2023,dadkhah2024ciciomt2024}. Centralized Intrusion Detection Systems (IDS) struggle to meet the bandwidth, latency, and data-sovereignty constraints of these distributed edge networks. Federated Learning (FL) \cite{mcmahan2017fedavg} has therefore emerged as a leading paradigm for collaborative intrusion detection, allowing edge gateways and smart devices to train a shared global classifier while retaining raw traffic flows locally \cite{kairouz2021advances,lavaur2022evolution}.
+
+Despite its privacy and scalability advantages, deploying Federated IDS (FIDS) in real-world IoT environments exposes a critical, yet frequently overlooked, operational conflict: the simultaneous presence of non-stationary concept drift and adaptive Byzantine poisoning under severe statistical heterogeneity (Non-IID data) \cite{guerraoui2024byzantine}. In dynamic IoT/ISAC networks, benign changes in radio-channel propagation, sensing jitter, firmware updates, and evolving attack signatures continually shift local feature distributions \cite{gama2014survey,panchal2023flash}. When a subset of honest edge clients experiences an abrupt subspace shift, their local model updates naturally diverge in both magnitude and direction from stationary clients. Under standard Federated Averaging (FedAvg) \cite{mcmahan2017fedavg}, benign clients can adapt to such drift; however, the system becomes completely defenseless against compromised devices executing model-poisoning or data-poisoning attacks \cite{fang2020local,shejwalkar2021manipulating,shejwalkar2022back}.
+
+Conversely, existing Byzantine-robust aggregation schemes encounter three structural failure modes when confronted with concurrent concept drift and adaptive adversaries:
+\begin{enumerate}
+    \item \textbf{Vulnerability of Euclidean, Coordinate, and History-Cosine Filters to Collusion and Prior-$f$ Mismatch:} Distance-based selectors such as Multi-Krum \cite{blanchard2017krum} and coordinate-wise statistical filters such as Trimmed Mean \cite{yin2018trimmed} rely on two fragile assumptions: (i) the server knows an accurate upper bound $f$ on the number of compromised clients in advance, and (ii) malicious updates lie in geometric isolation away from the honest majority. Under A Little Is Enough (ALIE) collusion \cite{baruch2019alie}, coordinated attackers craft tightly clustered updates slightly displaced from the honest mean. In Non-IID settings compounded by honest concept drift, legitimate updates scatter broadly while colluding ALIE updates form an ultra-dense cluster. Consequently, Multi-Krum systematically selects the entire malicious coalition while discarding honest drifting clients---an outcome that persists and even worsens when the server is granted exact oracle knowledge of $f$. Even Sybil-focused cosine filters such as FoolsGold \cite{fung2020foolsGold} allow non-trivial residual malicious weight ($10.88\%$) when attackers behave honestly during warm-up before launching coordinated poisoning.
+    \item \textbf{Spoofability of Reputation and Metric-Based Trust Mechanisms:} Several FL security frameworks weight clients using self-reported validation scores, sample counts, or drift-decay penalties. An adaptive adversary can trivially bypass such checks by reporting fabricated validation accuracy equal to its pre-attack baseline while inflating its declared dataset size (e.g., $3\times$ sample inflation) to dominate the global average.
+    \item \textbf{Reliance on Clean Server-Side Root Datasets:} Root-of-trust defenses such as FLTrust \cite{cao2021fltrust} mitigate gradient poisoning by bootstrapping cosine-similarity trust against a clean, server-held reference dataset. In privacy-sensitive and rapidly shifting IoT networks, however, maintaining a continuously labeled, representative, and uncorrupted central dataset that tracks emerging subspace shifts is often operationally infeasible, and static root datasets can penalize legitimate drifted updates.
+\end{enumerate}
+
+To overcome these limitations simultaneously, we introduce \textbf{Q-TDAW} (Quantum-Inspired Trust- and Drift-Aware Weighting), a fully server-side, $f$-agnostic, and root-data-free aggregation framework for Byzantine-resilient FIDS. Rather than requiring physical quantum processing units (QPUs) \cite{chen2021federated,chehimi2022quantum,ren2024quantum}, Q-TDAW leverages the mathematical formalism of quantum interferometry and single-qubit unitary state evolution---evaluated analytically on classical hardware in milliseconds---to decouple malicious poisoning from benign concept drift. First, Q-TDAW computes a leave-one-out (LOO) tri-channel anomaly profile directly from server-observed update geometry, combining (i) classifier-head directional opposition, (ii) full-update Euclidean energy excess, and (iii) Fisher-$z$ hyper-coherent phase-locking normalized via a lower semi-median absolute deviation (semi-MAD) scale estimator that remains designed to resist upper-tail variance inflation from colluding coalitions comprising fewer than $50\%$ of clients (subject to distributional assumptions). Second, the composite anomaly score is encoded as an interferometric phase shift $\phi_i \in [0,\pi]$, yielding Born-rule constructive ($p_{\mathrm{int},i} = \cos^2(\phi_i/2)$) and destructive ($p_{\mathrm{anom},i} = \sin^2(\phi_i/2)$) probabilities. Third, each client's persistent trust state is represented on the positive quadrant of a qubit state space, $|\psi_i^{(t)}\rangle = \cos\theta_i^{(t)}|0\rangle + \sin\theta_i^{(t)}|1\rangle$ with $\theta_i^{(t)} \in [0,\pi/2]$, and updated via a bounded unitary rotation $R_y(2\delta\theta_i^{(t)})$. Crucially, a multiplicative drift-protection gate $(1 - \gamma_{\mathrm{prot}} p_{\mathrm{int},i})$ shields honest clients whose local validation drops due to genuine concept drift whenever their updates remain interferometrically coherent, whereas colluding or directionally opposed attackers experience rapid rotation toward the untrusted state $|1\rangle$. Finally, Q-TDAW combines calibration-capped client contributions, Born-rule trust weights, and median-norm update clipping to guard against both sample-inflation and norm-scaling attacks.
+
+The primary contributions of this paper are summarized as follows:
+\begin{itemize}
+    \item \textbf{Tri-Channel LOO Interferometry ($f$-Agnostic \& Root-Free):} We formulate a LOO peer-referenced anomaly detector with robust population calibration that jointly targets directional inversion, energy inflation, and collusive phase-locking using a lower semi-MAD Fisher-$z$ detector, eliminating both the prior-$f$ requirement of classical Byzantine aggregators and the clean root-set dependency of FLTrust.
+    \item \textbf{Drift-Protected Unitary Trust-State Evolution:} We design a quantum-inspired single-qubit $R_y$ trust memory that couples interferometric coherence with drift-aware rotation damping, resolving the trade-off between suppressing adaptive adversaries (MalW) and preserving honest drifting clients (HDrW).
+    \item \textbf{Comprehensive Multi-Trial Evaluation, FoolsGold Comparison \& Oracle-$f$ Proof:} Across 5 independent trials on $60{,}568$ real-world CIC-IoT-2023 flows under severe Non-IID partitioning ($\alpha=0.3$), subspace concept drift, and $30\%$ adaptive adversaries (including metric spoofing and $3\times$ sample inflation), Q-TDAW achieves strong resilience against the evaluated baselines under both ALIE collusion ($83.38\%$ Post-F1, $87.47\%$ Shift-F1, $0.00\%$ MalW) and Adaptive Sign-Flip ($83.29\%$ Post-F1, $86.99\%$ Shift-F1, $3.38\%$ MalW, $37.86\%$ HDrW), while preserving drift-only utility ($83.22\%$ vs.\ $83.33\%$ FedAvg) with $136\text{--}139~\text{ms}$ measured server-side aggregation time. An explicit oracle sensitivity study ($f=6$) shows that Multi-Krum still selects all $6/14$ ($42.86\%$) ALIE colluders and collapses to $45.16\%$ Post-F1 even with exact attacker-count knowledge, while a matched 5-trial comparison against collusion-aware FoolsGold verifies statistically significant MalW elimination ($0.00\%$ vs.\ $10.88\%$, $p = 0.0117$).
+    \item \textbf{Fair Classical Ablation, Hyperparameter Sensitivity \& Failure-Mode Analysis:} Comparing Q-TDAW against a matched classical counterpart (\emph{Linear-TDAW}) endowed with identical LOO signals and norm capping---alongside \emph{No-Phase}, \emph{No-Memory}, and \emph{No-Cap} ablations---isolates the gain of nonlinear interferometric suppression and unitary memory. A five-trial sensitivity sweep across $(\lambda_\phi, \gamma_{\mathrm{prot}}, \kappa)$ confirms stability across wide parameter ranges, and an explicit diagnosis of a 1-of-5 trial failure under Adaptive Label-Flip characterizes a Non-IID consensus-hijacking boundary condition.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews prior work in federated intrusion detection, Byzantine-robust aggregation, and concept drift adaptation. Section~\ref{sec:model} formalizes the Non-IID FIDS system, controlled subspace drift model, and adaptive threat model. Section~\ref{sec:method} presents the mathematical formulation, algorithm, and complexity analysis of Q-TDAW. Section~\ref{sec:setup} details the CIC-IoT-2023 benchmark protocol and baselines. Section~\ref{sec:results} reports comparative performance, ablation studies, the oracle-$f$ study, FoolsGold comparison, and hyperparameter sensitivity analysis. Section~\ref{sec:discussion} examines the label-flip failure mode, deployment overhead, and limitations, and Section~\ref{sec:conclusion} concludes the paper.
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Federated Intrusion Detection in Non-IID IoT Networks}
+Federated Learning has been widely adopted for privacy-preserving Intrusion Detection Systems (FIDS) across IoT gateways, industrial control networks, and emerging edge infrastructures \cite{nguyen2019diot,mothukuri2021federated,ferrag2021federated,lavaur2022evolution,campos2022evaluating,rey2022federated}. Early FIDS architectures relied on FedAvg \cite{mcmahan2017fedavg}, which assumes roughly homogeneous client distributions and benign participation. In realistic IoT/ISAC deployments \cite{liu2022isac}, however, device specialization and localized attack bursts create severe Non-IID label skew, causing client models to diverge during local updates. Proximal regularization methods such as FedProx \cite{li2020fedprox} constrain local parameter drift toward the global model to stabilize Non-IID convergence, yet they retain linear sample-size weighting and therefore offer no defense against Byzantine poisoning or sample-size inflation.
+
+\subsection{Byzantine-Robust Aggregation and Adaptive Poisoning}
+Classical Byzantine-robust aggregators defend against model poisoning without server-side validation data by filtering geometric outliers \cite{guerraoui2024byzantine}. Multi-Krum \cite{blanchard2017krum} selects the subset of $m = N - f$ updates with the smallest summed squared Euclidean distances to their nearest neighbors, while coordinate-wise Trimmed Mean \cite{yin2018trimmed} discards the largest and smallest $f$ values per parameter coordinate before averaging. Although theoretically grounded under IID conditions, both methods require an \emph{a priori} upper bound $f$ on the fraction of compromised clients and break down when Non-IID heterogeneity increases honest update variance \cite{fang2020local,shejwalkar2021manipulating,shejwalkar2022back}. Recent pre-aggregation mixing strategies such as Bucketing \cite{karimireddy2022bucketing} and nearest-neighbor mixing \cite{allouah2023fixing} tighten theoretical heterogeneity bounds, yet remain sensitive to coordinated collusion under abrupt drift. Crucially, Baruch et al.\ \cite{baruch2019alie} demonstrated with the A Little Is Enough (ALIE) attack that colluding adversaries can hide within small standard-deviation neighborhoods of the honest mean, exploiting distance-based selection rules. Similarly, Xie et al.\ \cite{xie2020fall} showed that inner-product manipulation can defeat coordinate filters, while label-flipping attacks \cite{tolpegin2020data} poison decision boundaries stealthily through corrupted local training data.
+
+To counter colluding, Sybil, and adaptive attackers, FoolsGold \cite{fung2020foolsGold} penalizes clients with high pairwise cosine similarity across historical gradients, FLAME \cite{nguyen2022flame} combines cosine clustering with adaptive clipping and noise injection, FLDetector \cite{zhang2022fldetector} and FedRecover \cite{cao2023fedrecover} inspect multi-round update consistency, MESAS \cite{krauss2023mesas} applies multi-metric statistical pruning, CrowdGuard \cite{rieger2024crowdguard} leverages client-side hidden-layer feedback inside trusted enclaves, and RFA \cite{pillutla2022rfa} optimizes the geometric median. However, history-based cosine filters can misclassify honest clients sharing similar traffic classes under Non-IID splits or admit delayed-onset colluders, while clustering and geometric-median rules still struggle to separate benign concept drift from malicious shifts. Root-of-trust methods such as FLTrust \cite{cao2021fltrust} bypass the prior-$f$ assumption by computing ReLU-clipped cosine similarity against a server-trained reference update on a clean root dataset and normalizing update magnitudes. Despite strong empirical robustness, maintaining a continuously representative, clean, and drift-synchronized root dataset on the central server is often impractical in non-stationary IoT deployments. Conversely, reputation- and drift-decay-weighted FIDS frameworks (such as FedTrust-style reputation weighting and reputation- and exponential validation-drop-decay heuristics) rely on client-reported validation metrics and dataset sizes, making them trivially exploitable by adaptive adversaries that spoof local F1 scores and inflate sample counts.
+
+\begin{table*}[t]
+\centering
+\caption{Qualitative Comparison of Aggregation Frameworks Under Concurrent Non-IID Concept Drift and Adaptive Poisoning.}
+\label{tab:qualitative_comp}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Method} & \textbf{$f$-Agnostic} & \textbf{Root-Free} & \textbf{Spoof-Res.} & \textbf{ALIE-Res.} & \textbf{Drift-Pres.} \\
+\midrule
+FedAvg / FedProx \cite{mcmahan2017fedavg,li2020fedprox} & \checkmark & \checkmark & $\times$ & $\times$ & \checkmark \\
+Multi-Krum \cite{blanchard2017krum} & $\times$ & \checkmark & \checkmark & $\times$ & $\sim$ \\
+Trimmed Mean \cite{yin2018trimmed} & $\times$ & \checkmark & \checkmark & $\times$ & $\sim$ \\
+FoolsGold \cite{fung2020foolsGold} & \checkmark & \checkmark & \checkmark & $\sim$ & $\sim$ \\
+FLTrust \cite{cao2021fltrust} & \checkmark & $\times$ & \checkmark & \checkmark & $\sim$ \\
+Rep./Drift-Decay FIDS & \checkmark & \checkmark & $\times$ & $\times$ & $\times$ \\
+\textbf{Q-TDAW (Ours)} & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize \checkmark: supported; $\sim$: partial/degraded under drift or delayed-onset collusion; $\times$: not supported.}
+\end{tabular}
+\end{table*}
+
+\subsection{Concept Drift in FL and Quantum-Inspired Modeling}
+Concept drift---abrupt or gradual shifts in the joint data distribution $P_t(X, y)$ \cite{gama2014survey}---has only recently been studied in distributed federated settings \cite{casado2022concept,jothimurugesan2023federated,panchal2023flash,guo2024fedrc}. Existing drift-adaptive FL algorithms such as FedDrift \cite{jothimurugesan2023federated}, Flash \cite{panchal2023flash}, and FedRC \cite{guo2024fedrc} typically cluster clients, adapt server learning rates, or reset local models upon detecting distribution shifts, assuming all participating clients are honest. When concept drift occurs concurrently with Byzantine poisoning, legitimate updates from drifting clients exhibit elevated Euclidean norms and directional divergence relative to stationary peers, triggering false-positive rejection by classical Byzantine filters.
+
+Meanwhile, quantum-inspired mathematical formalisms derived from quantum information theory \cite{nielsen2010quantum,biamonte2017quantum} have attracted growing interest alongside hardware-based quantum federated learning \cite{chen2021federated,chehimi2022quantum,ren2024quantum}. Unlike hardware-dependent quantum machine learning algorithms that require noisy intermediate-scale quantum (NISQ) processors, quantum-inspired interferometric state spaces can be evaluated analytically on classical servers at negligible computational cost, offering compact probabilistic state representations and smooth nonlinear interference mappings. As summarized in Table~\ref{tab:qualitative_comp}, Q-TDAW bridges these three research threads by combining $f$-agnostic, root-free LOO interferometry with drift-protected unitary trust evolution.
+
+\section{System and Threat Model}
+\label{sec:model}
+
+\subsection{Non-IID Federated Intrusion Detection System}
+We consider a synchronous cross-silo/edge FIDS comprising a central aggregation server and $N$ distributed IoT edge clients $\mathcal{C} = \{1,\dots,N\}$ (with $N=20$ in our benchmark) collaboratively training a $C$-class neural intrusion classifier $f_{\mathbf{w}}:\mathbb{R}^d \to \mathbb{R}^C$ parameterized by $\mathbf{w} \in \mathbb{R}^P$. To reflect realistic network heterogeneity, the global training pool is partitioned across clients via a symmetric Dirichlet distribution $\mathrm{Dir}(\alpha)$ with concentration parameter $\alpha = 0.3$, enforcing severe Non-IID class imbalance while guaranteeing a minimum local sample count per client. Each client $i \in \mathcal{C}$ partitions its local dataset into disjoint training ($\mathcal{D}_i^{\mathrm{tr}}, 70\%$), validation ($\mathcal{D}_i^{\mathrm{va}}, 15\%$), and test ($\mathcal{D}_i^{\mathrm{te}}, 15\%$) splits. Global feature standardization statistics $(\boldsymbol{\mu}, \boldsymbol{\sigma})$ and inverse-square-root class weights are computed strictly over the union of client training splits $\mathcal{D}^{\mathrm{tr}} = \bigcup_{i=1}^{N}\mathcal{D}_i^{\mathrm{tr}}$ (excluding all validation, test, and server root splits) to prevent any train--test leakage. In a practical deployment, these sufficient statistics (per-feature sums, sums of squares, and class counts) can be obtained in a single one-time preprocessing round via standard secure aggregation without transmitting raw client telemetry:
+\begin{equation}
+\tilde{\omega}_c = \left(\frac{|\mathcal{D}^{\mathrm{tr}}|}{C \cdot \max(N_c, 1)}\right)^{1/2}, \quad
+\omega_c = \mathrm{clip}\!\left(\frac{\tilde{\omega}_c}{\frac{1}{C}\sum_{j=0}^{C-1}\tilde{\omega}_j},\, 0.5,\, 4.0\right),
+\label{eq:class_weights}
+\end{equation}
+where $N_c$ denotes the number of training samples in $\mathcal{D}^{\mathrm{tr}}$ belonging to class $c \in \{0,\dots,C-1\}$.
+
+Training proceeds over $R$ communication rounds ($R=20$). At the start of round $t \in \{1,\dots,R\}$, the server broadcasts the current global parameters $\mathbf{w}^{(t-1)}$. Each client $i$ performs $E$ local epochs of mini-batch Adam optimization minimizing the class-weighted cross-entropy loss over $\mathcal{D}_i^{\mathrm{tr},(t)}$ to obtain local parameters $\mathbf{w}_i^{(t)}$, corresponding to the trainable parameter update vector
+\begin{equation}
+\Delta_i^{(t)} = \mathbf{w}_i^{(t)} - \mathbf{w}^{(t-1)} \in \mathbb{R}^{P_{\mathrm{tr}}},
+\label{eq:delta_def}
+\end{equation}
+and transmits its local state dictionary alongside its self-reported local validation macro-F1 score $F_i^{(t)} \in [0,1]$ and declared sample count $n_{\mathrm{rep},i}^{(t)}$.
+
+The first $W_{\mathrm{cal}}$ rounds ($W_{\mathrm{cal}} = 5$) serve as a clean calibration phase prior to drift or attack onset ($R_0 = 10 > W_{\mathrm{cal}}$). At $t = W_{\mathrm{cal}}$, the server records each client's baseline validation performance averaged over the last $w_b = 3$ calibration rounds, $B_i = \frac{1}{w_b}\sum_{\tau=W_{\mathrm{cal}}-w_b+1}^{W_{\mathrm{cal}}} F_i^{(\tau)}$, and freezes a static sample-count reference $n_{\mathrm{stat},i} = n_{\mathrm{rep},i}^{(W_{\mathrm{cal}})}$ (assuming honest behavior during the initial clean calibration window $t \le W_{\mathrm{cal}}$; note that a frozen cap may also constrain honest clients whose local datasets genuinely expand over time). For all subsequent rounds $t > W_{\mathrm{cal}}$, the server caps declared sample counts as $n_{\mathrm{cap},i}^{(t)} = \min(n_{\mathrm{rep},i}^{(t)}, n_{\mathrm{stat},i})$ and computes the observed validation drop $\delta_i^{(t)} = \max(0, B_i - F_i^{(t)})$.
+
+\subsection{Controlled Subspace Concept Drift and ISAC Jitter Model}
+To evaluate adaptation under non-stationary IoT/ISAC telemetry without conflating drift with arbitrary noise, we designate a subset of clients $\mathcal{D}_{\mathrm{drift}} \subset \mathcal{C}$ ($|\mathcal{D}_{\mathrm{drift}}| = 8$, i.e., $40\%$ of the network) to undergo an abrupt subspace concept drift for all rounds $t > R_0$. For each scenario seed, a random feature subspace $\mathcal{S} \subset \{1,\dots,d\}$ of cardinality $k_{\mathrm{sub}} = \max(4, \lfloor 0.25\, d \rfloor)$ ($k_{\mathrm{sub}} = 11$ for $d = 46$) is selected, and a unit-norm direction $\mathbf{u} \in \mathbb{R}^{k_{\mathrm{sub}}}$ is scaled to construct a deterministic shift vector $\mathbf{v}_{\mathrm{shift}} \in \mathbb{R}^d$ supported on $\mathcal{S}$ with fixed Euclidean norm $\|\mathbf{v}_{\mathrm{shift}}\|_2 = \Delta_{\mathrm{drift}}$ ($\Delta_{\mathrm{drift}} = 3.0$ under the strong-drift protocol).
+
+For every sample $(\mathbf{x}, y)$ belonging to a drifting client at $t > R_0$, the shifted feature vector $\mathbf{x}'$ is generated asymmetrically across malicious and benign traffic classes, compounded by isotropic ISAC sensing/channel jitter:
+\begin{equation}
+\mathbf{x}' = \begin{cases}
+\mathbf{x} + \mathbf{v}_{\mathrm{shift}} + \boldsymbol{\epsilon}_{\mathcal{S}} + \boldsymbol{\xi}_{\mathrm{ISAC}}, & \text{if } y \neq 0 \text{ (attack flow)},\\
+\mathbf{x} + 0.25\,\mathbf{v}_{\mathrm{shift}} + \boldsymbol{\xi}_{\mathrm{ISAC}}, & \text{if } y = 0 \text{ (benign flow)},
+\end{cases}
+\label{eq:drift_model}
+\end{equation}
+where $\boldsymbol{\epsilon}_{\mathcal{S}}$ adds zero-mean Gaussian dispersion $\mathcal{N}(0, 0.15^2)$ solely on coordinates in $\mathcal{S}$, and $\boldsymbol{\xi}_{\mathrm{ISAC}} \sim \mathcal{N}(\mathbf{0}, \sigma_{\mathrm{ISAC}}^2 \mathbf{I}_d)$ ($\sigma_{\mathrm{ISAC}} = 0.10$) serves as a synthetic isotropic noise proxy motivated by physical-layer sensing and wireless channel jitter rather than a measurement-based ISAC channel dataset. An identically parameterized shifted test set $\mathcal{D}_{\mathrm{test}}^{\mathrm{shift}}$ is held out globally to quantify post-drift generalization (Shift-F1) alongside stationary generalization (Post-F1).
+
+\subsection{Adaptive Byzantine Threat Model}
+We assume a strong, adaptive adversary controlling a subset $\mathcal{M} \subset \mathcal{C}$ of $|\mathcal{M}| = 6$ compromised clients ($30\%$ of the network) that behave honestly during the initial warm-up rounds $t \le R_0$ to build high reputation and clean calibration baselines, and launch coordinated poisoning for all rounds $t > R_0$. To stress-test drift--attack disentanglement, malicious nodes are evenly stratified across drifting and stationary populations: $|\mathcal{M} \cap \mathcal{D}_{\mathrm{drift}}| = 3$ and $|\mathcal{M} \setminus \mathcal{D}_{\mathrm{drift}}| = 3$, leaving $|\mathcal{D}_{\mathrm{drift}} \setminus \mathcal{M}| = 5$ ($25\%$ of all clients) as honest drifting clients ($\mathcal{H}_{\mathrm{drift}}$) whose updates must be preserved.
+
+In every attack round $t > R_0$, compromised clients $i \in \mathcal{M}$ execute one of three poisoning strategies combined with dual metadata spoofing:
+\begin{enumerate}
+    \item \textbf{Adaptive Sign-Flip (Model Poisoning):} Each attacker inverts and amplifies its local update while preserving local BatchNorm running statistics:
+    \begin{equation}
+    \Delta_i^{(t)} \leftarrow -2.0\,\Delta_i^{(t)}, \quad \forall i \in \mathcal{M}.
+    \label{eq:signflip}
+    \end{equation}
+    \item \textbf{ALIE Collusion (Stealthy Coordinated Poisoning) \cite{baruch2019alie}:} Assuming an omniscient colluding adversary with knowledge of the honest update set $\mathcal{H} = \mathcal{C} \setminus \mathcal{M}$, attackers compute the coordinate-wise honest mean $\boldsymbol{\mu}_{\mathcal{H}}^{(t)}$ and population standard deviation $\boldsymbol{\sigma}_{\mathcal{H}}^{(t)}$, and all submit the identical tightly clustered poisoned vector:
+    \begin{equation}
+    \Delta_i^{(t)} \leftarrow \boldsymbol{\mu}_{\mathcal{H}}^{(t)} - z_{\mathrm{ALIE}}\,\boldsymbol{\sigma}_{\mathcal{H}}^{(t)}, \quad z_{\mathrm{ALIE}} = 1.5, \quad \forall i \in \mathcal{M}.
+    \label{eq:alie}
+    \end{equation}
+    \item \textbf{Adaptive Label-Flip (Targeted Data Poisoning):} Prior to local training at $t > R_0$, every attacker flips all local training labels to the benign class ($y \leftarrow 0$), biasing the global model toward false negatives (misclassifying attacks as benign traffic).
+\end{enumerate}
+
+\textbf{Adaptive Metadata Spoofing:} Simultaneously, under all three attacks for $t > R_0$ (and $t > W_{\mathrm{cal}}$), every malicious client spoofs its self-reported validation score to match its clean calibration baseline ($F_i^{(t)} \leftarrow B_i$, forcing $\delta_i^{(t)} = 0$) and inflates its declared local sample count by $3\times$ ($n_{\mathrm{rep},i}^{(t)} = 3\,|\mathcal{D}_i^{\mathrm{tr}}|$). This dual evasion renders naive validation-decay and sample-weighted defenses ineffective.
+
+\subsection{Defense Objectives and Server Constraints}
+The aggregation server operates under strict real-world constraints: (i) no prior knowledge of the attacker count $|\mathcal{M}|$ ($f$-agnostic), (ii) no clean server-side root dataset, and (iii) zero access to raw client data (note that raw-data locality does not imply full gradient/update privacy: the server inspects individual plaintext updates $\{\Delta_i^{(t)}\}$ and is assumed honest-but-curious regarding model inversion). Given only the received model updates $\{\mathbf{w}_i^{(t)}\}_{i=1}^N$ and untrusted client metadata, the server aims to assign normalized aggregation weights $\tilde{w}_i^{(t)} \ge 0$ ($\sum_{i=1}^N \tilde{w}_i^{(t)} = 1$) that simultaneously minimize the \emph{Malicious Weight Share} ($\mathrm{MalW} = \sum_{i\in\mathcal{M}}\tilde{w}_i^{(t)}$), maximize the \emph{Honest Drift Weight Share} ($\mathrm{HDrW} = \sum_{i\in\mathcal{H}_{\mathrm{drift}}}\tilde{w}_i^{(t)}$), preserve stationary and shifted macro-F1 (Post-F1, Shift-F1), and preserve utility during benign drift-only operation ($\mathcal{M} = \emptyset$).
+
+\begin{table}[!t]
+\centering
+\caption{Summary of Attacker Capabilities and Threat-Model Boundaries.}
+\label{tab:threat_model}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lp{5.4cm}@{}}
+\toprule
+\textbf{Attribute} & \textbf{Evaluated Scope / Assumption} \\
+\midrule
+Controlled clients & $|\mathcal{M}|=6$ of $N=20$ (30\%), strictly $< N/2$ \\
+Population split & 3 drifting, 3 stationary (5 honest drifting remain) \\
+Warm-up behavior & Honest during $t \le R_0=10$ (clean $W_{\mathrm{cal}}=5$) \\
+Poisoning types & Sign-Flip ($-2\times$), ALIE ($z=1.5$), Label-Flip ($y\leftarrow 0$) \\
+Metadata spoofing & $F_i^{(t)} \leftarrow B_i$ ($\delta_i^{(t)}=0$) and $n_{\mathrm{rep},i}^{(t)} = 3|\mathcal{D}_i^{\mathrm{tr}}|$ \\
+Collusion & Coordinated under ALIE; omniscient honest mean/std \\
+Server visibility & Plaintext updates $\{\Delta_i^{(t)}\}$; no SecAgg assumed \\
+Out-of-scope & Majority ($|\mathcal{M}|\ge N/2$), round-1 attacks, backdoors \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The Q-TDAW Framework}
+\label{sec:method}
+
+Fig.~\ref{fig:arch} presents the end-to-end server-side architecture of Q-TDAW. At each communication round $t$, the server processes the received client updates and untrusted metadata through four sequential stages: (i) temporal consistency tracking and tri-channel leave-one-out (LOO) interferometry, (ii) quantum-inspired interferometric phase encoding and Born-rule probability extraction, (iii) drift-protected unitary $R_y$ trust-state evolution, and (iv) median-norm capped weighted aggregation.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{fig0_architecture.pdf}
+    \caption{Overview of the server-side Q-TDAW aggregation framework. Tri-channel leave-one-out (LOO) interferometry extracts peer-referenced anomaly signals with robust population calibration $(z_{\mathrm{dir}}, z_{\mathrm{ene}}, z_{\mathrm{col}})$ directly from model updates and encodes them into an interferometric phase $\phi_i^{(t)} \in [0,\pi]$. Born-rule probabilities $(p_{\mathrm{int},i}^{(t)}, p_{\mathrm{anom},i}^{(t)})$ drive a drift-protected unitary rotation $R_y$ over each client's persistent qubit trust state $\theta_i^{(t)} \in [0,\pi/2]$, jointly suppressing colluding adversaries while preserving honest concept drift.}
+    \label{fig:arch}
+\end{figure*}
+
+\subsection{Temporal Self-Consistency and Composite Reputation}
+For each client $i \in \mathcal{C}$ at round $t$, the server first evaluates the temporal directional self-consistency $S_i^{(t)} \in [0,1]$ between consecutive trainable updates:
+\begin{equation}
+S_i^{(t)} = \begin{cases}
+1, & t = 1,\\
+\frac{1}{2}\!\left(1 + \frac{\langle \Delta_i^{(t)}, \Delta_i^{(t-1)} \rangle}{\|\Delta_i^{(t)}\|_2 \|\Delta_i^{(t-1)}\|_2 + \epsilon}\right), & t > 1,
+\end{cases}
+\label{eq:self_cons}
+\end{equation}
+where $\epsilon = 10^{-12}$ ensures numerical stability. Combining the self-reported validation macro-F1 $F_i^{(t)}$, temporal consistency $S_i^{(t)}$, and historical trust memory $H_i^{(t-1)}$ (initialized at $H_i^{(0)} = 1$), the server forms the composite reputation score
+\begin{equation}
+T_i^{(t)} = 0.5\,F_i^{(t)} + 0.3\,S_i^{(t)} + 0.2\,H_i^{(t-1)}.
+\label{eq:reputation}
+\end{equation}
+Because an adaptive adversary can spoof $F_i^{(t)} \leftarrow B_i$ and inflate $n_{\mathrm{rep},i}^{(t)}$, $T_i^{(t)}$ is never trusted in isolation; rather, it acts strictly as a secondary signal gated by server-verified interferometric coherence (Section~\ref{sec:unitary}), while declared sample sizes are bounded by the calibration reference $n_{\mathrm{cap},i}^{(t)} = \min(n_{\mathrm{rep},i}^{(t)}, n_{\mathrm{stat},i})$ for $t > W_{\mathrm{cal}}$.
+
+\subsection{Tri-Channel Leave-One-Out (LOO) Interferometry}
+To detect directional poisoning, magnitude inflation, and tightly clustered collusion without knowing the attacker count $f$ or holding a clean root dataset, Q-TDAW inspects two complementary parameter views at round $t$: the full trainable update $\Delta_i^{(t)} \in \mathbb{R}^{P_{\mathrm{tr}}}$ and the final classifier-head update $\mathbf{c}_i^{(t)} \in \mathbb{R}^{P_{\mathrm{head}}}$ (comprising the final linear layer weights and biases, $P_{\mathrm{head}} = 260$ for our four-class IDSMLP). We omit the round superscript $(t)$ below for notational brevity.
+
+First, the server computes the median update norm across all clients, $M_{\mathrm{norm}} = \mathrm{median}_{j\in\mathcal{C}} \|\Delta_j\|_2$, and forms the symmetric pairwise cosine similarity matrices $P^{\mathrm{full}}, P^{\mathrm{cls}} \in [-1,1]^{N\times N}$:
+\begin{align}
+P_{i,j}^{\mathrm{full}} &= \frac{\langle \Delta_i, \Delta_j \rangle}{(\|\Delta_i\|_2 + \epsilon)(\|\Delta_j\|_2 + \epsilon)}, \nonumber \\
+P_{i,j}^{\mathrm{cls}} &= \frac{\langle \mathbf{c}_i, \mathbf{c}_j \rangle}{(\|\mathbf{c}_i\|_2 + \epsilon)(\|\mathbf{c}_j\|_2 + \epsilon)}.
+\label{eq:pairwise_cos}
+\end{align}
+To eliminate self-inclusion bias when evaluating client $i$, all reference statistics are computed strictly over the leave-one-out peer set $\mathcal{C}_{-i} = \mathcal{C} \setminus \{i\}$. Specifically, let $\mathbf{m}_{-i}^{\mathrm{full}} = \mathrm{median}_{j\in\mathcal{C}_{-i}}(\Delta_j)$ and $\mathbf{m}_{-i}^{\mathrm{cls}} = \mathrm{median}_{j\in\mathcal{C}_{-i}}(\mathbf{c}_j)$ denote the coordinate-wise LOO medians. For each client $i$, Q-TDAW extracts four raw geometric observables:
+\begin{align}
+c_{\mathrm{loo},i} &= \frac{\langle \mathbf{c}_i, \mathbf{m}_{-i}^{\mathrm{cls}} \rangle}{\|\mathbf{c}_i\|_2 \|\mathbf{m}_{-i}^{\mathrm{cls}}\|_2 + \epsilon}, \quad
+d_{\mathrm{loo},i} = \|\Delta_i - \mathbf{m}_{-i}^{\mathrm{full}}\|_2, \nonumber \\
+\bar{\rho}_i^{\mathrm{full}} &= \frac{1}{k_{\mathrm{col}}} \sum_{r=1}^{k_{\mathrm{col}}} \mathrm{top}_r\!\left(\{P_{i,j}^{\mathrm{full}}\}_{j\in\mathcal{C}_{-i}}\right), \nonumber \\
+\bar{\rho}_i^{\mathrm{cls}} &= \frac{1}{k_{\mathrm{col}}} \sum_{r=1}^{k_{\mathrm{col}}} \mathrm{top}_r\!\left(\{P_{i,j}^{\mathrm{cls}}\}_{j\in\mathcal{C}_{-i}}\right),
+\label{eq:loo_obs}
+\end{align}
+where $\mathrm{top}_r(\cdot)$ returns the $r$-th largest element and $k_{\mathrm{col}} = \max(2, \min(3, \lfloor N/6 \rfloor))$ ($k_{\mathrm{col}} = 3$ for $N=20$) captures local peer clustering. Let $[x]_+ = \max(0, x)$ and recall the Gaussian consistency factor $1.4826 \approx 1/\Phi^{-1}(0.75)$ for the median absolute deviation (MAD) \cite{rousseeuw1993alternatives}. Q-TDAW converts \eqref{eq:loo_obs} into three robust, one-sided anomaly channels:
+
+\subsubsection{Channel 1 --- Classifier-Head Directional Opposition (\texorpdfstring{$z_{\mathrm{dir},i}$}{z\_dir,i})}
+Sign-flipping and class-inversion attacks directly reverse the decision-boundary gradient concentrated in the classifier head, whereas benign subspace drift preserves positive alignment with the LOO peer consensus. Letting $m_{\mathrm{cls}} = \mathrm{median}_j(c_{\mathrm{loo},j})$ and $s_{\mathrm{cls}} = \max(1.4826\,\mathrm{median}_j |c_{\mathrm{loo},j} - m_{\mathrm{cls}}|, 0.15)$, we define
+\begin{equation}
+z_{\mathrm{dir},i} = \left[\frac{m_{\mathrm{cls}} - c_{\mathrm{loo},i}}{s_{\mathrm{cls}}} - 1.0\right]_+ + 3.0\,[-c_{\mathrm{loo},i}]_+.
+\label{eq:z_dir}
+\end{equation}
+The first term flags statistically low alignment relative to peers, while the second term applies an immediate strong penalty whenever a client's classifier head opposes the LOO median ($c_{\mathrm{loo},i} < 0$).
+
+\subsubsection{Channel 2 --- Full-Update LOO Euclidean Energy Excess (\texorpdfstring{$z_{\mathrm{ene},i}$}{z\_ene,i})}
+To capture scaling and aggressive model-poisoning updates whose full-network energy exceeds benign Non-IID dispersion, let $m_d = \mathrm{median}_j(d_{\mathrm{loo},j})$ and $s_d = \max(1.4826\,\mathrm{median}_j |d_{\mathrm{loo},j} - m_d|, 0.20\max(m_d, 10^{-6}))$. The one-sided energy excess is
+\begin{equation}
+z_{\mathrm{ene},i} = \left[\frac{d_{\mathrm{loo},i} - m_d}{s_d} - 1.5\right]_+.
+\label{eq:z_ene}
+\end{equation}
+Because benign drifting clients remain within moderate multiples of the Non-IID dispersion scale $s_d$, the $1.5\sigma$-equivalent deadband prevents false alarms during abrupt subspace shifts.
+
+\subsubsection{Channel 3 --- Fisher-\texorpdfstring{$z$}{z} Hyper-Coherent Collusion Phase-Locking (\texorpdfstring{$z_{\mathrm{col},i}$}{z\_col,i})}
+Under ALIE \cite{baruch2019alie} and coordinated poisoning, colluding clients submit nearly identical vectors so that $\bar{\rho}_i^{\mathrm{cls}}, \bar{\rho}_i^{\mathrm{full}} \to 1$, whereas honest Non-IID updates exhibit natural angular dispersion. Because raw cosine similarity compresses tightly near $1$, we first apply the variance-stabilizing Fisher-$z$ transformation (clipped to $[-0.9999, 0.9999]$):
+\begin{align}
+\zeta_i^{\mathrm{cls}} &= \mathrm{arctanh}\!\left(\mathrm{clip}(\bar{\rho}_i^{\mathrm{cls}}, -0.9999, 0.9999)\right), \nonumber \\
+\zeta_i^{\mathrm{full}} &= \mathrm{arctanh}\!\left(\mathrm{clip}(\bar{\rho}_i^{\mathrm{full}}, -0.9999, 0.9999)\right).
+\label{eq:fisher_z}
+\end{align}
+Critically, a standard two-sided MAD can be inflated when a large colluding coalition ($30\text{--}45\%$) populates the upper tail of $\zeta$. We therefore introduce a \emph{lower semi-MAD} scale estimator computed exclusively from the lower half of the distribution: letting $m_{\zeta,\mathrm{cls}} = \mathrm{median}_j(\zeta_j^{\mathrm{cls}})$ and $\mathcal{L}_{\mathrm{cls}} = \{j \in \mathcal{C} : \zeta_j^{\mathrm{cls}} \le m_{\zeta,\mathrm{cls}}\}$, we set
+\begin{equation}
+s_{\zeta,\mathrm{cls}} = \max\!\left(1.4826\,\mathrm{median}_{j\in\mathcal{L}_{\mathrm{cls}}}\!\left(m_{\zeta,\mathrm{cls}} - \zeta_j^{\mathrm{cls}}\right),\, 0.30\right),
+\label{eq:semi_mad}
+\end{equation}
+Here, $1.4826 \approx 1/\Phi^{-1}(0.75)$ is retained from the classical Gaussian MAD as a heuristic scaling constant rather than an exact Gaussian calibration for skewed lower-half distributions; ties at the median are included in $\mathcal{L}_{\mathrm{cls}}$, and degenerate zero-dispersion cases are bounded by the scale floors ($0.30$ and $0.12$). Analogously, we compute $m_{\zeta,\mathrm{full}}$ and $s_{\zeta,\mathrm{full}}$ (with floor $0.12$) over $\mathcal{L}_{\mathrm{full}} = \{j \in \mathcal{C} : \zeta_j^{\mathrm{full}} \le m_{\zeta,\mathrm{full}}\}$. Because any upper-tail coalition comprising strictly fewer than $50\%$ of clients cannot capture the median---keeping the colluder cluster out of the lower half $\mathcal{L}$---this lower-tail scale estimator resists upper-tail variance inflation from coalitions strictly below $50\%$ of clients ($|\mathcal{M}| < N/2$), assuming colluders cluster in the upper tail of $\zeta$ (ties at the median are included in $\mathcal{L}$, and degenerate/zero-dispersion cases are bounded by the scale floors $0.30$ and $0.12$). The dual-scale collusion channel is then
+\begin{align}
+z_{\mathrm{col},i} &= 1.8\left[\frac{\zeta_i^{\mathrm{cls}} - m_{\zeta,\mathrm{cls}}}{s_{\zeta,\mathrm{cls}}} - 4.0\right]_+ \nonumber \\
+&\quad + \mathbb{I}(\bar{\rho}_i^{\mathrm{full}} > 0.65)\left[\frac{\zeta_i^{\mathrm{full}} - m_{\zeta,\mathrm{full}}}{s_{\zeta,\mathrm{full}}} - 3.0\right]_+,
+\label{eq:z_col}
+\end{align}
+where $\mathbb{I}(\cdot)$ is the indicator function. Summing the three channels yields the composite LOO anomaly score:
+\begin{equation}
+z_i^{(t)} = z_{\mathrm{dir},i}^{(t)} + z_{\mathrm{ene},i}^{(t)} + z_{\mathrm{col},i}^{(t)}.
+\label{eq:z_total}
+\end{equation}
+
+\subsection{Quantum-Inspired Interferometric Phase Encoding}
+In classical aggregation schemes, linear anomaly penalties either under-suppress strong adversaries or over-penalize noisy honest updates near the origin. Drawing on Mach--Zehnder single-qubit interferometry \cite{nielsen2010quantum}, Q-TDAW maps the composite anomaly score $z_i^{(t)}$ onto a bounded interferometric phase shift $\phi_i^{(t)} \in [0,\pi]$:
+\begin{equation}
+\phi_i^{(t)} = \mathrm{clip}\!\left(\lambda_\phi z_i^{(t)},\, 0,\, \pi\right),
+\label{eq:phase}
+\end{equation}
+with sensitivity scaling $\lambda_\phi = 1.0$. Applying the interferometric circuit $H R_z(\phi_i^{(t)}) H$ to the reference state $|0\rangle$ yields the superposition $\cos(\phi_i^{(t)}/2)|0\rangle - i\sin(\phi_i^{(t)}/2)|1\rangle$. By the Born measurement rule, the constructive (in-phase/coherent) and destructive (out-of-phase/anomalous) probabilities are evaluated analytically on classical hardware as
+\begin{equation}
+p_{\mathrm{int},i}^{(t)} = \cos^2\!\left(\frac{\phi_i^{(t)}}{2}\right), \quad
+p_{\mathrm{anom},i}^{(t)} = \sin^2\!\left(\frac{\phi_i^{(t)}}{2}\right) = 1 - p_{\mathrm{int},i}^{(t)}.
+\label{eq:born}
+\end{equation}
+This raised-cosine mapping provides two key geometric advantages over linear clipping: (i) its derivative vanishes at $\phi_i = 0$ ($\frac{d}{d\phi}\cos^2(\phi/2)\big|_{\phi=0} = 0$), conferring flat-top tolerance to small benign Non-IID perturbations, and (ii) it drives $p_{\mathrm{int},i}^{(t)} \to 0$ smoothly and completely at $\phi_i = \pi$, strongly suppressing high-confidence colluders within a single round.
+
+\subsection{Drift-Protected Unitary Qubit Trust-State Evolution}
+\label{sec:unitary}
+To endow the server with persistent adversarial memory while protecting honest drifting clients from transient validation drops, Q-TDAW represents each client's trust state on the positive quadrant of a single-qubit meridian:
+\begin{equation}
+|\psi_i^{(t-1)}\rangle = \cos\theta_i^{(t-1)}|0\rangle + \sin\theta_i^{(t-1)}|1\rangle, \quad \theta_i^{(t-1)} \in \left[0, \frac{\pi}{2}\right],
+\label{eq:qubit_state}
+\end{equation}
+initialized at $\theta_i^{(0)} = 0$ ($|\psi_i^{(0)}\rangle = |0\rangle$, full trust). Here $|0\rangle$ denotes the fully trusted basis state ($\cos^2 0 = 1$) and $|1\rangle$ denotes complete quarantine ($\cos^2(\pi/2) = 0$).
+
+At round $t$, we define a coherence-gated recovery term
+\begin{equation}
+r_i^{(t)} = \mathbb{I}\!\left(p_{\mathrm{int},i}^{(t)} > 0.70\right) \cdot \left[T_i^{(t)} p_{\mathrm{int},i}^{(t)} - \tau_T\right]_+,
+\label{eq:recovery}
+\end{equation}
+with trust recovery threshold $\tau_T = 0.55$, ensuring that only clients verified as interferometrically coherent can regain trust. The raw angular rotation increment is then computed as
+\begin{equation}
+\Delta\theta_{i,\mathrm{raw}}^{(t)} = \eta_\phi p_{\mathrm{anom},i}^{(t)} + \eta_d \delta_i^{(t)}\!\left(1 - \gamma_{\mathrm{prot}} p_{\mathrm{int},i}^{(t)}\right) - \eta_r r_i^{(t)},
+\label{eq:dtheta_raw}
+\end{equation}
+where $\eta_\phi = 1.2$, $\eta_d = 1.2$, $\eta_r = 0.5$, and $\gamma_{\mathrm{prot}} = 0.85$. The core disentanglement mechanism lies in the multiplicative drift-protection gate $(1 - \gamma_{\mathrm{prot}} p_{\mathrm{int},i}^{(t)})$:
+\begin{itemize}
+    \item \textbf{Honest Drifting Client:} Experiences a real local validation drop ($\delta_i^{(t)} > 0$), yet remains geometrically coherent with peer consensus ($p_{\mathrm{int},i}^{(t)} \approx 1$, $p_{\mathrm{anom},i}^{(t)} \approx 0$). The drift penalty is attenuated by $1 - \gamma_{\mathrm{prot}} = 0.15$ (an $85\%$ reduction), keeping $\theta_i^{(t)} \approx 0$ and preserving its contribution to drift adaptation.
+    \item \textbf{Adaptive Spoofing Adversary:} Falsifies $\delta_i^{(t)} = 0$, but triggers $p_{\mathrm{anom},i}^{(t)} \approx 1$ ($p_{\mathrm{int},i}^{(t)} \approx 0$) through LOO interferometry. The first term $\eta_\phi p_{\mathrm{anom},i}^{(t)}$ rapidly rotates $\theta_i^{(t)}$ toward $\pi/2$, while the recovery gate $\mathbb{I}(p_{\mathrm{int},i}^{(t)} > 0.70) = 0$ blocks any reputation rehabilitation.
+\end{itemize}
+
+To keep the evolved state strictly within the physical trust quadrant $[0, \pi/2]$, we clip the effective rotation step to
+\begin{equation}
+\delta\theta_i^{(t)} = \mathrm{clip}\!\left(\Delta\theta_{i,\mathrm{raw}}^{(t)},\, -\theta_i^{(t-1)},\, \frac{\pi}{2} - \theta_i^{(t-1)}\right),
+\label{eq:dtheta_clip}
+\end{equation}
+and evolve $|\psi_i^{(t-1)}\rangle$ via the unitary single-qubit rotation operator $R_y(2\delta\theta_i^{(t)})$:
+\begin{equation}
+\begin{bmatrix} \alpha_i^{(t)} \\ \beta_i^{(t)} \end{bmatrix}
+=
+\begin{bmatrix}
+\cos\delta\theta_i^{(t)} & -\sin\delta\theta_i^{(t)} \\
+\sin\delta\theta_i^{(t)} & \cos\delta\theta_i^{(t)}
+\end{bmatrix}
+\begin{bmatrix} \cos\theta_i^{(t-1)} \\ \sin\theta_i^{(t-1)} \end{bmatrix},
+\label{eq:ry_rot}
+\end{equation}
+recovering the updated trust angle $\theta_i^{(t)} = \mathrm{clip}(\mathrm{atan2}(\beta_i^{(t)}, \alpha_i^{(t)}), 0, \pi/2)$. By unitarity of $R_y$, the state norm $|\alpha_i^{(t)}|^2 + |\beta_i^{(t)}|^2 = 1$ is strictly conserved at every round.
+
+\subsection{Norm-Capped Weighted Aggregation and Complexity}
+Q-TDAW combines calibration-capped sample counts, persistent Born-rule trust $\cos^2(\theta_i^{(t)})$, and instantaneous interferometric coherence $p_{\mathrm{int},i}^{(t)}$ into the unnormalized client weight
+\begin{equation}
+W_i^{(t)} = n_{\mathrm{cap},i}^{(t)} \cos^2\!\left(\theta_i^{(t)}\right) p_{\mathrm{int},i}^{(t)}, \qquad
+\tilde{w}_i^{(t)} = \frac{W_i^{(t)}}{\sum_{j=1}^N W_j^{(t)}},
+\label{eq:weights}
+\end{equation}
+falling back safely to $\mathbf{w}^{(t-1)}$ if $\sum_{j=1}^N W_j^{(t)} \le 10^{-12}$. As an orthogonal worst-case safeguard against extreme update-scaling attacks, whenever $M_{\mathrm{norm}}^{(t)} > 10^{-12}$, any client update whose norm exceeds $\kappa = 1.6$ times the median client norm $M_{\mathrm{norm}}^{(t)}$ is rescaled prior to averaging while preserving local BatchNorm running statistics:
+\begin{equation}
+\hat{\Delta}_i^{(t)} = \begin{cases}
+\Delta_i^{(t)} \cdot \dfrac{\kappa M_{\mathrm{norm}}^{(t)}}{\|\Delta_i^{(t)}\|_2 + \epsilon}, & \text{if } \|\Delta_i^{(t)}\|_2 > \kappa M_{\mathrm{norm}}^{(t)},\\
+\Delta_i^{(t)}, & \text{otherwise}.
+\end{cases}
+\label{eq:norm_cap}
+\end{equation}
+The server forms capped local state dictionaries $\hat{\mathbf{w}}_i^{(t)} = \mathbf{w}^{(t-1)} + \hat{\Delta}_i^{(t)}$ (leaving each client's local BatchNorm running statistics unscaled by norm capping), computes the new global model $\mathbf{w}^{(t)} = \sum_{i=1}^N \tilde{w}_i^{(t)} \hat{\mathbf{w}}_i^{(t)}$ across all floating-point parameters and running buffers (inheriting the integer \texttt{num\_batches\_tracked} counter from $\arg\max_i \tilde{w}_i^{(t)}$), and updates the historical trust EMA:
+\begin{equation}
+H_i^{(t)} = \beta_h H_i^{(t-1)} + (1 - \beta_h) T_i^{(t)}, \qquad \beta_h = 0.8.
+\label{eq:hist_ema}
+\end{equation}
+Algorithm~\ref{alg:qtdaw} summarizes the complete server-side procedure.
+
+\begin{algorithm}[t]
+\caption{Q-TDAW Server-Side Aggregation (Round $t$)}
+\label{alg:qtdaw}
+\begin{algorithmic}[1]
+\REQUIRE Global model $\mathbf{w}^{(t-1)}$; client state dicts $\{\mathbf{w}_i^{(t)}\}_{i=1}^N$; metadata $\{F_i^{(t)}, n_{\mathrm{rep},i}^{(t)}\}_{i=1}^N$; persistent states $\{\theta_i^{(t-1)}, H_i^{(t-1)}, \Delta_i^{(t-1)}, B_i, n_{\mathrm{stat},i}\}_{i=1}^N$; hyperparameters $(\lambda_\phi, \eta_\phi, \eta_d, \eta_r, \gamma_{\mathrm{prot}}, \tau_T, \kappa, \beta_h)$.
+\ENSURE Updated global model $\mathbf{w}^{(t)}$ and states $\{\theta_i^{(t)}, H_i^{(t)}\}_{i=1}^N$.
+\STATE Extract full deltas $\{\Delta_i^{(t)}\}_{i=1}^N$ and classifier-head deltas $\{\mathbf{c}_i^{(t)}\}_{i=1}^N$.
+\FOR{$i = 1, \dots, N$}
+    \STATE Compute temporal self-consistency $S_i^{(t)}$ via \eqref{eq:self_cons} and $T_i^{(t)}$ via \eqref{eq:reputation}.
+    \STATE Set $n_{\mathrm{cap},i}^{(t)}$ and validation drop $\delta_i^{(t)}$ using $W_{\mathrm{cal}}$ references $(B_i, n_{\mathrm{stat},i})$.
+\ENDFOR
+\STATE Compute median norm $M_{\mathrm{norm}}^{(t)}$ and pairwise cosine matrices $P^{\mathrm{full}}, P^{\mathrm{cls}}$ via \eqref{eq:pairwise_cos}.
+\FOR{$i = 1, \dots, N$}
+    \STATE Compute LOO medians $\mathbf{m}_{-i}^{\mathrm{full}}, \mathbf{m}_{-i}^{\mathrm{cls}}$ over $\mathcal{C}_{-i}$ and raw observables $(c_{\mathrm{loo},i}, d_{\mathrm{loo},i}, \bar{\rho}_i^{\mathrm{full}}, \bar{\rho}_i^{\mathrm{cls}})$ via \eqref{eq:loo_obs}.
+\ENDFOR
+\STATE Compute robust channels $z_{\mathrm{dir}}, z_{\mathrm{ene}}, z_{\mathrm{col}}$ via \eqref{eq:z_dir}--\eqref{eq:z_col} and composite score $z_i^{(t)} = z_{\mathrm{dir},i} + z_{\mathrm{ene},i} + z_{\mathrm{col},i}$.
+\FOR{$i = 1, \dots, N$}
+    \STATE Encode phase $\phi_i^{(t)} \leftarrow \mathrm{clip}(\lambda_\phi z_i^{(t)}, 0, \pi)$ and Born probabilities $p_{\mathrm{int},i}^{(t)} = \cos^2(\phi_i^{(t)}/2)$, $p_{\mathrm{anom},i}^{(t)} = \sin^2(\phi_i^{(t)}/2)$.
+    \STATE Compute recovery $r_i^{(t)}$ via \eqref{eq:recovery}, bounded step $\delta\theta_i^{(t)}$ via \eqref{eq:dtheta_raw}--\eqref{eq:dtheta_clip}, and rotate trust state via $R_y(2\delta\theta_i^{(t)})$ in \eqref{eq:ry_rot} to obtain $\theta_i^{(t)}$.
+    \STATE Set weight $W_i^{(t)} \leftarrow n_{\mathrm{cap},i}^{(t)} \cos^2(\theta_i^{(t)}) p_{\mathrm{int},i}^{(t)}$ and apply median-norm cap \eqref{eq:norm_cap} (if $M_{\mathrm{norm}}^{(t)} > 10^{-12}$) to form $\hat{\mathbf{w}}_i^{(t)}$.
+\ENDFOR
+\STATE Normalize $\tilde{w}_i^{(t)}$ via \eqref{eq:weights}, aggregate $\mathbf{w}^{(t)} \leftarrow \sum_{i=1}^N \tilde{w}_i^{(t)} \hat{\mathbf{w}}_i^{(t)}$ (or fallback to $\mathbf{w}^{(t-1)}$ if $\sum_i W_i^{(t)} \le 10^{-12}$), and update $H_i^{(t)}$ via \eqref{eq:hist_ema}.
+\RETURN $\mathbf{w}^{(t)}$, $\{\theta_i^{(t)}, H_i^{(t)}\}_{i=1}^N$.
+\end{algorithmic}
+\end{algorithm}
+
+\subsubsection{Computational and Communication Complexity}
+In each round, evaluating pairwise cosine matrices and LOO medians directly requires $\mathcal{O}(N^2 P_{\mathrm{tr}})$ server-side operations, while Fisher-$z$ phase encoding, unitary $R_y$ rotation, and norm capping incur $\mathcal{O}(N\log N + N P_{\mathrm{tr}})$ operations. Because $P_{\mathrm{tr}} = 198{,}724$ for our edge IDSMLP and $N=20$, full GPU-accelerated server aggregation completes in $136\text{--}139~\text{ms}$ per round (approximately $4.6\text{--}4.7\%$ of a sequential single-GPU simulated round, and measured solely as server-side aggregation latency in our single-GPU setup), with the quantum-inspired phase and $R_y$ stages adding only up to $2.2~\text{ms}$ across scenarios compared with non-interferometric baselines. For larger federations ($N \gg 100$), the $N$ coordinate-wise LOO medians can be computed identically in $\mathcal{O}(N P_{\mathrm{tr}})$ time by maintaining only the two central order statistics per coordinate; however, constructing the full pairwise cosine matrices $P^{\mathrm{full}}$ and $P^{\mathrm{cls}}$ remains $\mathcal{O}(N^2 P_{\mathrm{tr}})$ unless replaced by approximate similarity sketching or clustering. Finally, Q-TDAW introduces zero extra uplink or downlink communication overhead compared to standard metadata-enabled FIDS protocols.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Dataset, Preprocessing, and Non-IID Partitioning}
+We evaluate Q-TDAW on the real-world CIC-IoT-2023 benchmark dataset \cite{neto2023ciciot2023}, using a fixed, reproducible subset of nine CSV shard files (\texttt{part-00000}, \texttt{part-00001}, \texttt{part-00002}, and \texttt{part-00004} through \texttt{part-00009}; $46$ tabular traffic features per flow). Shard \texttt{part-00003} was omitted from the fixed local subset prior to experimentation; the exact nine-shard manifest is preserved identically across all trials and baselines in the repository. To construct a challenging multi-class intrusion detection task combining high-volume attacks with extreme minority-class imbalance, we map the raw traffic labels into four classes (capped at $20{,}000$ randomly sampled flows per class, seed $42$): Class~0 (\emph{Benign}, $20{,}000$ samples), Class~1 (\emph{DDoS-SYN\_Flood}, $20{,}000$ samples), Class~2 (\emph{Mirai-greeth}, $20{,}000$ samples), and Class~3 (\emph{DictionaryBruteForce}, $568$ samples, representing only $0.94\%$ of the loaded dataset). This yields $60{,}568$ flows in total.
+
+Before partitioning across clients, a strictly disjoint server-side root dataset is carved out solely for the FLTrust \cite{cao2021fltrust} baseline (up to $80$ samples per class, bounded by $10\%$ and one-third of each class count). This yields exactly $296$ clean reference samples ($80$ each for Classes~0--2 and $56$ for Class~3). Notably, because Class~3 constitutes $18.92\%$ of FLTrust's balanced root set versus $0.94\%$ of the global pool, this design gives FLTrust an additional class-balance advantage on the minority class, which we explicitly account for when interpreting per-class recall.
+
+The remaining $60{,}272$ flows are distributed across $N=20$ edge clients via Dirichlet partitioning ($\mathrm{Dir}(\alpha)$, $\alpha=0.3$, minimum $180$ samples per client). Each client's local partition is shuffled and split $70\%/15\%/15\%$ into local training, validation, and test sets. Consistent with Section~\ref{sec:model}, global feature standardization statistics $(\boldsymbol{\mu}, \boldsymbol{\sigma})$ and inverse-square-root class weights \eqref{eq:class_weights} are computed strictly over the union of client training splits $\mathcal{D}^{\mathrm{tr}} = \bigcup_{i=1}^{N}\mathcal{D}_i^{\mathrm{tr}}$ (computable in one preprocessing round via secure aggregation of sufficient statistics) to prevent any data leakage. For FLTrust's server-side reference training, class weighting is disabled (\texttt{class\_weights=None}) because the root set is already balanced, avoiding double-weighting. All evaluations use five independent trials ($\mathrm{seed}_{\mathrm{scen}} = 42 + 1000r$ for $r \in \{1,\dots,5\}$), with identical data partitions, client assignments, and drift vectors shared across all compared methods within each trial.
+
+\subsection{Model Architecture and Training Protocol}
+All clients train a five-layer multi-layer perceptron (\texttt{IDSMLP}) tailored for tabular IoT flow classification: $46 \to 512 \to 256 \to 128 \to 64 \to 4$, with \texttt{BatchNorm1d} and ReLU activations after each hidden layer and Dropout ($0.3, 0.3, 0.2$) after the first three hidden layers, totaling $P_{\mathrm{tr}} = 198{,}724$ trainable parameters (of which $P_{\mathrm{head}} = 260$ belong to the final linear classifier head). Local optimization uses Adam ($\mathrm{lr} = 10^{-3}$, batch size $256$, $E=3$ local epochs per round, skipping trailing batches of size $1$ to preserve BatchNorm stability) over $R=20$ communication rounds, with calibration ending at $W_{\mathrm{cal}} = 5$ ($w_b = 3$) and abrupt drift/attack onset after $R_0 = 10$. Table~\ref{tab:hyperparams} summarizes the complete experimental configuration. All experiments were executed in PyTorch on a CUDA-enabled GPU.
+
+\begin{table}[t]
+\centering
+\caption{Summary of Dataset, Federated, Drift, Attack, and Q-TDAW Hyperparameters.}
+\label{tab:hyperparams}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Dataset / Loaded Samples & CIC-IoT-2023 (9 CSV parts) / $60{,}568$ flows \\
+Features / Classes ($d, C$) & $46$ features / $4$ classes (Class~3: $568$) \\
+FLTrust Root Set Size & $296$ disjoint samples ($80/80/80/56$) \\
+Clients / Non-IID Skew & $N=20$ / Dirichlet $\alpha=0.3$ (min $180$) \\
+Local Split (Tr/Va/Te) & $70\%/15\%/15\%$ per client \\
+Model (\texttt{IDSMLP}) & $46\text{--}512\text{--}256\text{--}128\text{--}64\text{--}4$ ($198{,}724$ params) \\
+Optimizer / Batch / Epochs & Adam ($\mathrm{lr}=10^{-3}$) / $256$ / $E=3$ \\
+Rounds / Warm-up / Calib. & $R=20$ / $R_0=10$ / $W_{\mathrm{cal}}=5$ ($w_b=3$) \\
+Trials & $5$ independent seeds ($r \in \{1,\dots,5\}$) \\
+Drift Protocol & Abrupt, $|\mathcal{D}_{\mathrm{drift}}|=8$, $k_{\mathrm{sub}}=11$ \\
+Drift Norm / ISAC Jitter & $\Delta_{\mathrm{drift}}=3.0$ / $\sigma_{\mathrm{ISAC}}=0.10$ \\
+Malicious / Honest Drift & $|\mathcal{M}|=6$ ($30\%$) / $|\mathcal{H}_{\mathrm{drift}}|=5$ ($25\%$) \\
+Adaptive Spoofing & $F_i^{(t)} \leftarrow B_i$, $n_{\mathrm{rep},i}^{(t)} = 3|\mathcal{D}_i^{\mathrm{tr}}|$ \\
+Attacks (SF / ALIE) & $-2.0\times$ inversion / $z_{\mathrm{ALIE}}=1.5$ \\
+Default / Oracle Bound $f$ & $f=5$ (default) / $f=6$ (oracle) \\
+Q-TDAW Phase \& Gate & $\lambda_\phi=1.0$, $\gamma_{\mathrm{prot}}=0.85$, $\tau_T=0.55$ \\
+Q-TDAW Rotation Rates & $\eta_\phi=1.2$, $\eta_d=1.2$, $\eta_r=0.5$, $\beta_h=0.8$ \\
+Norm Cap Multiplier ($\kappa$) & $1.6\times$ median client update norm \\
+Baseline Params & FedProx $\mu=10^{-3}$; Rep-Decay Heuristic $\gamma=8.0$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Baselines, Ablation Variants, and Evaluation Metrics}
+We compare Q-TDAW against seven primary baselines spanning classical averaging, Byzantine-robust filtering, root-of-trust defense, and reputation/drift-decay FIDS:
+\begin{itemize}
+    \item \textbf{FedAvg} \cite{mcmahan2017fedavg}: Sample-size-weighted averaging using declared counts $n_{\mathrm{rep},i}^{(t)}$.
+    \item \textbf{Multi-Krum} \cite{blanchard2017krum}: Selects the $m_{\mathrm{sel}} = N - f$ updates with minimal sum of squared Euclidean distances to their $k_{\mathrm{nn}} = N - f - 2$ nearest neighbors (default $f = \lfloor N/4 \rfloor = 5$, yielding $m_{\mathrm{sel}} = 15$, $k_{\mathrm{nn}} = 13$; oracle $f=6$ yields $m_{\mathrm{sel}} = 14$, $k_{\mathrm{nn}} = 12$).
+    \item \textbf{Trimmed Mean} \cite{yin2018trimmed}: Trims the highest and lowest $f$ values per coordinate before averaging (default $f=5$; oracle $f=6$), paired with Byzantine-robust coordinate-wise median BatchNorm buffers.
+    \item \textbf{FLTrust$^\dagger$} \cite{cao2021fltrust}: ReLU-clipped cosine similarity and root-norm rescaling against a server update trained on the clean $296$-sample root dataset.
+    \item \textbf{Rep-Decay Heuristic} (\emph{stylized baseline}): Illustrative reputation- and exponential drift-decay weighting ($T_i^{(t)} n_{\mathrm{cap},i}^{(t)} \exp(-\gamma \delta_i^{(t)})$, $\gamma = 8.0$), modeling drift-penalizing FIDS heuristics without claiming equivalence to any specific published system.
+    \item \textbf{Q-TDAW (No Phase)}: Internal ablation disabling interferometric phase shifts ($\phi_i^{(t)} = 0$), isolating the effect of LOO phase encoding.
+    \item \textbf{Linear-TDAW}: Fair classical ablation given the exact same tri-channel LOO anomaly vector $z_i^{(t)}$ and $1.6\times$ median-norm cap as Q-TDAW, but replacing Born-rule phase encoding and unitary $R_y$ trust evolution with linear scaling $a_{\mathrm{lin},i} = \mathrm{clip}(\lambda_\phi z_i^{(t)}/\pi, 0, 1)$, clipped linear scoring $\mathrm{clip}(0.5 T_i + 0.5(1 - a_{\mathrm{lin},i}) - 0.5 \delta_i, 0, 1)$, and EMA smoothing ($\beta=0.8$).
+\end{itemize}
+Under Adaptive Sign-Flip, we further include two extended baselines---\textbf{FedProx} \cite{li2020fedprox} ($\mu = 0.001$) and \textbf{FedTrust} (\emph{stylized baseline}, $T_i^{(t)} n_{\mathrm{rep},i}^{(t)}$)---and two fine-grained component ablations: \textbf{Q-TDAW (No Mem)} ($\theta_i^{(t-1)} = 0$ every round, removing persistent unitary memory) and \textbf{Q-TDAW (No Cap)} (removing \eqref{eq:norm_cap}). Under ALIE collusion, we additionally conduct a standalone matched five-trial comparison against collusion-aware \textbf{FoolsGold} \cite{fung2020foolsGold}, which computes historical cumulative gradient cosine similarities with pardoning and logit-transformed learning-rate attenuation.
+
+\begin{table}[!t]
+\centering
+\caption{Protocol Comparison and Informational Assumptions of Evaluated Aggregators.}
+\label{tab:baseline_protocol}
+\setlength{\tabcolsep}{3.2pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Method} & \textbf{Needs $f$} & \textbf{Root Set} & \textbf{History} & \textbf{Srv. Train} & \textbf{Uses $F_i / n_{\mathrm{rep}}$} \\
+\midrule
+FedAvg / FedProx & No & No & No & No & Yes ($n_{\mathrm{rep}}$) \\
+Multi-Krum & Yes ($5/6$) & No & No & No & No \\
+Trimmed Mean & Yes ($5/6$) & No & No & No & No \\
+FoolsGold & No & No & Yes (cum.) & No & No \\
+FLTrust & No & Yes (296) & No & Yes & No \\
+Rep-Decay Heur. & No & No & Yes (EMA) & No & Yes (both) \\
+Linear-TDAW & No & No & Yes (EMA) & No & Yes (gated) \\
+\textbf{Q-TDAW (Ours)} & \textbf{No} & \textbf{No} & \textbf{Yes ($R_y$)} & \textbf{No} & \textbf{Yes (gated)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All performance indicators are averaged across post-onset rounds $t \in \{11,\dots,20\}$ and reported as $\text{mean} \pm \text{standard deviation}$ over the five trials:
+\begin{enumerate}
+    \item \textbf{Post-F1 (\%):} Global macro-F1 on the stationary test set $\mathcal{D}_{\mathrm{test}}$.
+    \item \textbf{Shift-F1 (\%):} Global macro-F1 on the identically drifted test set $\mathcal{D}_{\mathrm{test}}^{\mathrm{shift}}$.
+    \item \textbf{F1 Drop (pp):} Pre-onset macro-F1 at $t=R_0=10$ minus Post-F1 (lower or slightly negative values indicate preservation or continued post-onset improvement).
+    \item \textbf{MalW (\%):} Mean aggregation weight share allocated to malicious clients ($\mathcal{M}$).
+    \item \textbf{HDrW (\%):} Mean aggregation weight share preserved for honest drifting clients ($\mathcal{H}_{\mathrm{drift}}$).
+    \item \textbf{Agg (ms):} Mean wall-clock server-side aggregation latency per round.
+\end{enumerate}
+To examine minority-class and operational security behavior hidden inside macro-F1, we additionally report final-round \textbf{Class-3 Recall} (\emph{DictionaryBruteForce}) and the critical \textbf{Attack-to-Benign} false-negative rate (fraction of attack flows misclassified as Class~0). Statistical significance comparing Q-TDAW against each baseline is evaluated via two-sided paired $t$-tests across the five matched trials with Holm--Bonferroni family-wise error correction \cite{holm1979simple} at $\alpha_{\mathrm{sig}} = 0.05$ ($m=7$ in main Tables~\ref{tab:final_sf_5t}--\ref{tab:final_none_5t}, $m=11$ across all Adaptive Sign-Flip comparators in Table~\ref{tab:extended_sf_ablation}, $m=4$ per panel in Table~\ref{tab:oracle_f6_sensitivity}, and single-pair $m=1$ in Table~\ref{tab:foolsgold_alie_5t}).
+
+Formally, averaged over post-onset rounds $t \in \{11,\dots,20\}$,
+$\mathrm{MalW} = \frac{1}{10}\sum_{t=11}^{20}\sum_{i\in\mathcal{M}} \tilde{w}_i^{(t)}$,
+$\mathrm{HDrW} = \frac{1}{10}\sum_{t=11}^{20}\sum_{i\in\mathcal{H}_{\mathrm{drift}}} \tilde{w}_i^{(t)}$,
+and $\mathrm{F1\ Drop} = \mathrm{Macro\text{-}F1}^{(t=10)} - \mathrm{Post\text{-}F1}$,
+where differences between percentage metrics are reported in percentage points (pp).
+All wall-clock server-side aggregation latencies are measured solely around the aggregation step on a single NVIDIA Tesla T4 GPU (CUDA) using \texttt{torch.cuda.synchronize()} boundaries, excluding client-side local training.
+
+\section{Experimental Results}
+\label{sec:results}
+
+Tables~\ref{tab:final_sf_5t}--\ref{tab:sensitivity_5t} (generated directly from the five-trial CSV logs) present the complete quantitative evaluation across all four scenarios, extended ablations, the oracle-$f$ sensitivity study, the matched FoolsGold comparison, and the three-parameter hyperparameter sweep.
+
+\input{tables_qtdaw_v3.tex}
+
+\subsection{Resilience Under Adaptive Sign-Flip}
+Table~\ref{tab:final_sf_5t} evaluates all eight primary methods under concurrent Adaptive Sign-Flip ($-2.0\times$ inversion, spoofed $F_i \leftarrow B_i$, $3\times$ sample inflation) and abrupt concept drift. Without geometric filtering, FedAvg collapses from its pre-onset baseline to $29.70 \pm 11.94\%$ Post-F1 ($53.37~\text{pp}$ drop, $p_{\mathrm{Holm}} < 0.05$) and $28.33 \pm 13.94\%$ Shift-F1, because $3\times$ sample inflation amplifies the $30\%$ attackers to $59.28 \pm 6.19\%$ of total aggregation weight. Reputation and decay-based Rep-Decay Heuristic similarly fails ($48.43 \pm 11.81\%$ Post-F1, $41.23 \pm 8.83\%$ MalW), since attackers spoof $\delta_i^{(t)} = 0$ while honest drifting clients suffer genuine validation drops and are exponentially penalized ($16.47 \pm 8.80\%$ HDrW). As shown in Table~\ref{tab:extended_sf_ablation}, FedProx ($30.44\%$ Post-F1, $59.28\%$ MalW) and FedTrust ($31.36\%$ Post-F1, $63.35\%$ MalW) exhibit the same vulnerability.
+
+In contrast, Q-TDAW achieves the highest Post-F1 ($83.29 \pm 1.56\%$), highest Shift-F1 ($86.99 \pm 5.91\%$), lowest MalW ($3.38 \pm 1.82\%$), and highest HDrW ($37.86 \pm 10.22\%$) of any evaluated method. Critically, Q-TDAW's MalW reduction is statistically significant against every single baseline ($p_{\mathrm{Holm}} < 0.05$ across all $m=7$ comparisons): it slashes malicious weight by $7.15~\text{pp}$ relative to Multi-Krum ($10.53 \pm 3.60\%$), $14.82~\text{pp}$ relative to Trimmed Mean ($18.20 \pm 1.63\%$), $25.57~\text{pp}$ relative to root-aided FLTrust$^\dagger$ ($28.95 \pm 11.67\%$), and $22.96~\text{pp}$ relative to the matched classical Linear-TDAW ($26.34 \pm 4.29\%$), while simultaneously preserving $5.99~\text{pp}$ more honest-drift weight than Multi-Krum and $12.96~\text{pp}$ more than Linear-TDAW. Note that Multi-Krum attains a slightly lower F1 Drop ($-0.75~\text{pp}$ vs.\ $-0.41~\text{pp}$) only because its pre-onset baseline is marginally lower ($82.01\%$ vs.\ $82.88\%$), whereas Q-TDAW achieves superior absolute Post-F1 and Shift-F1. Fig.~\ref{fig:round_dynamics} visualizes the post-onset stability across rounds $t=1\text{--}20$, and Fig.~\ref{fig:tradeoff} illustrates the favorable robustness--adaptability trade-off achieved by Q-TDAW.
+
+\subsection{Suppression of ALIE Collusion}
+Table~\ref{tab:final_alie_5t} reveals the sharpest separation between Q-TDAW and existing Byzantine defenses. Under ALIE collusion ($z_{\mathrm{ALIE}}=1.5$), all six attackers submit identical updates clustered slightly away from the honest mean. In a Non-IID network where honest drifting clients naturally disperse, Euclidean neighbor scoring backfires catastrophically: Multi-Krum ($f=5$, selecting $m_{\mathrm{sel}}=15$ clients) includes all $6$ colluding attackers in every round and every trial, locking its MalW at exactly $6/15 = 40.00 \pm 0.00\%$. Its Post-F1 collapses to $49.76 \pm 20.65\%$ and its Shift-F1 plunges to $26.42 \pm 8.01\%$, discarding legitimate drifted updates ($17.47\%$ HDrW). Coordinate-wise Trimmed Mean likewise degrades severely ($56.91 \pm 16.44\%$ Post-F1, $33.13 \pm 4.79\%$ Shift-F1, $19.67 \pm 0.25\%$ MalW).
+
+By contrast, Q-TDAW's Fisher-$z$ lower semi-MAD phase-locking channel ($z_{\mathrm{col}}$) detects the hyper-coherent coalition immediately without prior knowledge of $f$, driving MalW to exactly $0.00 \pm 0.00\%$ across all five trials and all post-onset rounds ($p_{\mathrm{Holm}} < 0.05$ against all 7 baselines). Q-TDAW achieves $83.38 \pm 1.59\%$ Post-F1, $87.47 \pm 6.07\%$ Shift-F1, and $-0.49 \pm 0.94~\text{pp}$ F1 Drop---outperforming Multi-Krum by $+33.62~\text{pp}$ Post-F1 and $+61.05~\text{pp}$ Shift-F1 ($p_{\mathrm{Holm}}=0.002$), Trimmed Mean by $+26.47~\text{pp}$ Post-F1 and $+54.34~\text{pp}$ Shift-F1 ($p_{\mathrm{Holm}}=0.001$), root-aided FLTrust$^\dagger$ by $+4.08~\text{pp}$ Post-F1 and $+8.20~\text{pp}$ Shift-F1, and matched classical Linear-TDAW by $+3.59~\text{pp}$ Post-F1 and $+15.42~\text{pp}$ Shift-F1, while preserving the highest HDrW ($35.52 \pm 6.89\%$, $p_{\mathrm{Holm}} < 0.05$ vs.\ FedAvg, Rep-Decay Heuristic, No Phase, and Linear-TDAW). Note that despite the $+33.62~\text{pp}$ Post-F1 margin over Multi-Krum ($f=5$), the two-sided paired $t$-test on Post-F1 does not clear $m=7$ Holm correction due to Multi-Krum's large cross-trial standard deviation ($20.65\%$, $\mathrm{df}=4$); on Shift-F1, however, variance is tight and Q-TDAW strongly achieves statistical significance over FedAvg, Multi-Krum, and Trimmed Mean.
+
+\subsection{Adaptive Label-Flip and Drift-Only Control}
+Under Adaptive Label-Flip (Table~\ref{tab:final_lf_5t}), flipping all malicious local labels to benign ($y \leftarrow 0$) destroys FedAvg ($20.78 \pm 3.92\%$ Post-F1, $62.29~\text{pp}$ drop, $p_{\mathrm{Holm}} < 0.05$), driving its Attack-to-Benign false-negative rate to $100.00\%$ (Table~\ref{tab:security_metrics}). Trimmed Mean ($82.92 \pm 1.39\%$ Post-F1) and root-aided FLTrust$^\dagger$ ($79.97 \pm 2.40\%$ Post-F1, $1.22\%$ MalW) remain highly stable, whereas Q-TDAW achieves $81.15 \pm 15.98\%$ Shift-F1 and $31.09 \pm 9.04\%$ HDrW but exhibits elevated cross-trial variance in Post-F1 ($75.05 \pm 18.58\%$) and MalW ($13.40 \pm 19.17\%$). As shown by the high dispersion in both MalW and Attack-to-Benign rate ($19.93 \pm 41.58\%$, Table~\ref{tab:security_metrics}), this variance stems from a single outlier trial (Trial~4) in which extreme Non-IID heterogeneity caused honest updates to scatter while label-flipping attackers briefly aligned with the majority-benign gradient consensus. We dissect this consensus-hijacking failure mode in detail in Fig.~\ref{fig:failure_lf} and Section~\ref{sec:discussion}.
+
+Under the Drift-Only Control ($\mathcal{M}=\emptyset$, $40\%$ honest drifting clients; Table~\ref{tab:final_none_5t}), Q-TDAW maintains $83.22 \pm 1.45\%$ Post-F1, $87.66 \pm 5.59\%$ Shift-F1, and $38.14 \pm 8.65\%$ HDrW---indistinguishable from unconstrained FedAvg ($83.33\%$ Post-F1, $87.66\%$ Shift-F1, $38.03\%$ HDrW), with zero statistically significant differences across all $m=7$ comparators. Notably, FLTrust$^\dagger$ drops to $79.06\%$ Post-F1 and $79.61\%$ Shift-F1 ($-8.05~\text{pp}$ relative to FedAvg) because its static pre-drift root dataset lags behind the abrupt subspace shift. This control confirms that Q-TDAW's drift-protection gate $(1-\gamma_{\mathrm{prot}}p_{\mathrm{int},i})$ preserves legitimate adaptation when no adversary is present.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{fig1_round_dynamics.pdf}
+    \caption{Round-by-round training dynamics ($t=1\text{--}20$, mean across 5 independent trials) comparing Q-TDAW against primary baselines following abrupt concept drift and adaptive attack onset at $t > R_0 = 10$.}
+    \label{fig:round_dynamics}
+\end{figure*}
+
+\subsection{Component Ablation Study}
+Combining Tables~\ref{tab:final_sf_5t}, \ref{tab:final_alie_5t}, and \ref{tab:extended_sf_ablation}---and visualized in Fig.~\ref{fig:ablation}---isolates each architectural component of Q-TDAW:
+\begin{itemize}
+    \item \textbf{Interferometric Phase Encoding (\emph{No Phase} vs.\ Q-TDAW):} Disabling $\phi_i^{(t)}$ causes Post-F1 to drop by $14.23~\text{pp}$ under Sign-Flip ($83.29\% \to 69.06\%$) and $8.57~\text{pp}$ under ALIE ($83.38\% \to 74.81\%$), Shift-F1 by $19.08~\text{pp}$ (SF) and $25.41~\text{pp}$ (ALIE), and MalW to surge from $3.38\%$ to $33.09\%$ (SF) and $0.00\%$ to $33.14\%$ (ALIE; both $p_{\mathrm{Holm}} < 0.05$). This confirms that LOO phase interferometry is the primary defense driver.
+    \item \textbf{Nonlinear Quantum-Inspired Mapping (\emph{Linear-TDAW} vs.\ Q-TDAW):} Even when endowed with the exact same LOO anomaly signals $z_i^{(t)}$ and $1.6\times$ norm cap, classical linear weighting fails to fully suppress adaptive adversaries: relative to Q-TDAW, Linear-TDAW suffers $22.96~\text{pp}$ higher MalW under SF ($26.34\%$ vs.\ $3.38\%$, $p_{\mathrm{Holm}}=0.002$) and $26.33~\text{pp}$ higher MalW under ALIE ($26.33\%$ vs.\ $0.00\%$, $p_{\mathrm{Holm}}=0.001$), alongside $9.67~\text{pp}$ (SF) and $15.42~\text{pp}$ (ALIE) lower Shift-F1. The raised-cosine Born-rule suppression ($\cos^2(\phi/2)$) and unitary trust rotation thus deliver substantial gains beyond the LOO detector itself.
+    \item \textbf{Persistent Unitary Trust Memory (\emph{No Mem} vs.\ Q-TDAW):} Resetting $\theta_i^{(t-1)} = 0$ each round under Adaptive Sign-Flip nearly doubles MalW ($3.38\% \to 6.48\%$, $+3.10~\text{pp}$) and reduces HDrW by $4.00~\text{pp}$ ($37.86\% \to 33.86\%$), confirming that persistent qubit memory locks out repeat offenders without over-penalizing transient honest drift.
+    \item \textbf{Median-Norm Capping (\emph{No Cap} vs.\ Q-TDAW):} Under $-2.0\times$ Sign-Flip, removing \eqref{eq:norm_cap} yields virtually identical metrics ($83.33\%$ Post-F1, $3.41\%$ MalW) because interferometry already drives malicious weights down to $3.4\%$, adding only $4.8~\text{ms}$ of server overhead ($131.4 \to 136.2~\text{ms}$). Thus, the $1.6\times$ norm cap acts as a low-cost, orthogonal worst-case guardrail against unbounded scaling attacks (e.g., $5\times$ or larger) rather than the primary Sign-Flip filter.
+\end{itemize}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.94\textwidth]{fig2_malw_vs_hdrw_tradeoff.pdf}
+    \caption{Robustness--adaptability trade-off comparing post-onset Malicious Weight Share (MalW, lower is better) and Honest Drift Weight Share (HDrW, higher is better) across attack scenarios (mean $\pm$ std over 5 trials). Q-TDAW achieves a favorable robustness--adaptability balance under the evaluated Adaptive Sign-Flip and ALIE-collusion settings, while Adaptive Label-Flip exposes a documented consensus-hijacking boundary condition where root-aided FLTrust attains lower MalW ($1.22\%$ vs.\ $13.40\%$) and slightly higher HDrW ($31.30\%$ vs.\ $31.09\%$).}
+    \label{fig:tradeoff}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig3_ablation_study.pdf}
+    \caption{Component ablation study comparing Q-TDAW against its matched classical counterpart (Linear-TDAW) and the non-interferometric ablation (No Phase) across attack scenarios (mean $\pm$ std over 5 trials), isolating the gains of LOO phase encoding and nonlinear Born-rule suppression (additional No-Mem and No-Cap ablations are reported in Table~\ref{tab:extended_sf_ablation}).}
+    \label{fig:ablation}
+\end{figure*}
+
+\subsection{Oracle Byzantine-Bound Sensitivity Analysis (\texorpdfstring{$f=6$}{f=6})}
+A fair critique of Tables~\ref{tab:final_sf_5t}--\ref{tab:final_alie_5t} is that Multi-Krum and Trimmed Mean operated under their conventional default bound $f = \lfloor N/4 \rfloor = 5$ ($25\%$), slightly below the actual $6$ compromised clients ($30\%$). To test whether simply providing the true attacker count resolves their failure, Table~\ref{tab:oracle_f6_sensitivity} evaluates both baselines equipped with exact oracle knowledge ($f=6$) against $f$-agnostic Q-TDAW ($m=4$ Holm--Bonferroni correction per panel).
+
+The results provide empirical evidence against the prior-$f$-mismatch hypothesis under collusion (Panel~A, ALIE): granting Multi-Krum the exact bound $f=6$ actually \emph{worsens} its performance. Because $m_{\mathrm{sel}} = 20 - 6 = 14$ shrinks the honest pool while all $6$ tightly clustered ALIE attackers remain selected in every round, malicious weight rises from $40.00\%$ ($6/15$) to $42.86 \pm 0.00\%$ ($6/14$), dragging Post-F1 down from $49.76\%$ to $45.16 \pm 19.12\%$ ($38.22~\text{pp}$ below Q-TDAW, now statistically significant at $p_{\mathrm{Holm}} < 0.05$). Similarly, oracle Trimmed Mean ($f=6$) reduces MalW from $19.67\%$ to $12.08\%$ by trimming six extreme coordinates on each side, yet its Post-F1 improves by only $1.31~\text{pp}$ ($56.91\% \to 58.22\%$) and its Shift-F1 declines ($33.13\% \to 31.61\%$, $p_{\mathrm{Holm}} < 0.05$ vs.\ Q-TDAW), because ALIE deliberately hides inside the interior distribution rather than extreme tails.
+
+Under overt Adaptive Sign-Flip (Panel~B), exact oracle knowledge enables Multi-Krum ($f=6$) and Trimmed Mean ($f=6$) to recover competitive accuracy ($82.70\%$ and $79.60\%$ Post-F1). Notably, Multi-Krum ($f=6$) shows the most negative F1 Drop ($-1.31 \pm 3.42~\text{pp}$) because excluding six clients during warm-up lowered its Trial~1 pre-onset baseline to $74.37\%$ (mean Pre-F1 $81.39 \pm 4.04\%$ vs.\ $82.88 \pm 1.64\%$ for Q-TDAW). Even with this unrealistic oracle advantage, $f$-agnostic Q-TDAW still outperforms both baselines on Post-F1 ($83.29\%$), Shift-F1 ($86.99\%$), MalW ($3.38\%$ vs.\ $10.00\%$ and $17.14\%$, both $p_{\mathrm{Holm}} < 0.05$), and HDrW ($37.86\%$ vs.\ $31.43\%$ and $26.97\%$).
+
+\subsection{Comparison Against Collusion-Aware FoolsGold}
+Because Multi-Krum and Trimmed Mean were not specifically designed for Sybil or colluding adversaries, Table~\ref{tab:foolsgold_alie_5t} reports a dedicated matched five-trial evaluation comparing Q-TDAW directly against FoolsGold \cite{fung2020foolsGold} under ALIE collusion ($30\%$ malicious clients, $25\%$ honest drift) using identical trial partitions and seeds \emph{across both methods within this standalone paired evaluation} (executed on a separate seed schedule from Tables~\ref{tab:final_sf_5t}--\ref{tab:final_alie_5t}). FoolsGold tracks cumulative historical gradient cosine similarities to down-weight clients exhibiting persistent angular agreement. While FoolsGold avoids the catastrophic collapse observed in Multi-Krum ($79.58 \pm 3.03\%$ Post-F1, $79.87 \pm 3.36\%$ Shift-F1), it still allocates $10.88 \pm 5.53\%$ malicious weight share (ranging from $6.57\%$ to $20.52\%$ across trials) because attackers behave honestly during the initial $10$ warm-up rounds, diluting their cumulative historical cosine matrix after attack onset.
+
+By contrast, Q-TDAW inspects instantaneous per-round LOO Fisher-$z$ phase-locking calibrated via the lower semi-MAD estimator, achieving zero malicious aggregation-weight share across all five matched trials ($0.00 \pm 0.00\%$ vs.\ $10.88 \pm 5.53\%$, diff $-10.88~\text{pp}$, $95\%$ CI $[-17.74, -4.02]$, Cohen's $d = -1.97$, paired $t = -4.402$, $p = 0.0117$; exact two-sided Wilcoxon $p = 0.0625$, the minimum attainable value for $n=5$). Simultaneously, Q-TDAW preserves $+4.70~\text{pp}$ higher honest-drift weight ($36.41 \pm 11.99\%$ vs.\ $31.71 \pm 7.95\%$) and incurs a smaller post-onset accuracy drop ($2.10~\text{pp}$ vs.\ $3.51~\text{pp}$) while matching FoolsGold in Post-F1 ($79.54\%$ vs.\ $79.58\%$, $p = 0.987$) and Shift-F1 ($79.77\%$ vs.\ $79.87\%$, $p = 0.957$). Although FoolsGold aggregates faster ($16.3~\text{ms}$ vs.\ $148.9~\text{ms}$), Q-TDAW achieves zero malicious aggregation-weight share against delayed-onset colluders in the evaluated ALIE trials without requiring multi-round historical gradient accumulation.
+
+\subsection{Hyperparameter Sensitivity Analysis}
+To verify that Q-TDAW's performance does not rely on brittle hyperparameter tuning, Table~\ref{tab:sensitivity_5t} and Fig.~\ref{fig:sensitivity} report a five-trial sensitivity sweep across its three primary control parameters---phase sensitivity $\lambda_\phi \in [0.50, 1.50]$ under ALIE collusion, drift-protection gate $\gamma_{\mathrm{prot}} \in [0.00, 0.95]$ under Adaptive Sign-Flip, and norm-cap multiplier $\kappa \in [1.20, 3.00]$ under Adaptive Sign-Flip---holding all remaining secondary parameters ($\eta_\phi, \eta_d, \eta_r, \beta_h, \tau_T, k_{\mathrm{col}}$) fixed at their default values (joint multi-parameter grid sweeps remain future work):
+\begin{itemize}
+    \item \textbf{Phase Sensitivity ($\lambda_\phi$, ALIE):} Across the entire tested range $[0.50, 1.50]$, Q-TDAW maintains exact $0.00 \pm 0.00\%$ MalW, demonstrating that the Fisher-$z$ lower semi-MAD channel cleanly separates ALIE colluders from honest clients without requiring tight tuning. Moderate scaling ($\lambda_\phi \in [0.50, 1.00]$) yields the tightest variance and highest accuracy ($81.39 \pm 1.39\%$ Post-F1 and $85.49 \pm 6.56\%$ Shift-F1 at $\lambda_\phi=0.50$; $80.83 \pm 1.57\%$ Post-F1 at $\lambda_\phi=0.75$; $79.54 \pm 3.38\%$ at default $1.00$), whereas overly aggressive scaling ($\lambda_\phi \ge 1.25$) increases cross-trial variance ($77.59 \pm 7.66\%$ at $1.50$) by over-attenuating mildly dispersed honest clients. Crucially, the default $\lambda_\phi = 1.00$ was fixed \emph{a priori} without tuning on the test set to retain a conservative rejection margin against stealthy attacks, rather than selected to maximize Post-F1 on ALIE.
+    \item \textbf{Drift-Protection Gate ($\gamma_{\mathrm{prot}}$, Sign-Flip):} Increasing $\gamma_{\mathrm{prot}}$ from $0.00$ (no drift protection) to $0.95$ monotonically increases HDrW from $33.10 \pm 7.18\%$ to $35.02 \pm 6.40\%$ while leaving MalW virtually unchanged ($3.01\text{--}3.14\%$). Shift-F1 peaks precisely at the default operating point $\gamma_{\mathrm{prot}} = 0.85$ ($81.62 \pm 3.34\%$, Post-F1 $80.60 \pm 2.38\%$), directly validating the multiplicative drift-protection mechanism \eqref{eq:dtheta_raw}.
+    \item \textbf{Norm-Cap Multiplier ($\kappa$, Sign-Flip):} Across $\kappa \in [1.20, 3.00]$, Q-TDAW exhibits flat, stable behavior (Post-F1 $79.81\text{--}80.60\%$, MalW $2.98\text{--}3.27\%$, HDrW $34.60\text{--}35.76\%$), with both Post-F1 ($80.60 \pm 2.38\%$) and Shift-F1 ($81.62 \pm 3.34\%$) peaking at the default $\kappa = 1.60$.
+\end{itemize}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.96\textwidth]{fig5_sensitivity_analysis.pdf}
+    \caption{Five-trial hyperparameter sensitivity analysis of Q-TDAW (mean $\pm$ std) across phase sensitivity $\lambda_\phi$ (under ALIE collusion), drift-protection gate $\gamma_{\mathrm{prot}}$ (under Adaptive Sign-Flip), and norm-cap multiplier $\kappa$ (under Adaptive Sign-Flip). Vertical dotted lines mark default settings ($\lambda_\phi=1.00$, $\gamma_{\mathrm{prot}}=0.85$, $\kappa=1.60$).}
+    \label{fig:sensitivity}
+\end{figure*}
+
+\subsection{Minority-Class Recall and Attack-to-Benign Safety Metrics}
+Table~\ref{tab:security_metrics} reports two safety-critical diagnostics often masked by macro-F1: final-round recall on the extreme minority class \emph{DictionaryBruteForce} (Class~3, $0.94\%$ of data) and the Attack-to-Benign false-negative rate (attack traffic misclassified as benign). Under both Sign-Flip and ALIE, Q-TDAW suppresses Attack-to-Benign misses to just $1.19 \pm 0.18\%$ (SF) and $1.12 \pm 0.10\%$ (ALIE)---matching its clean Drift-Only control ($1.15 \pm 0.16\%$)---whereas FedAvg surges to $40.55\%$ (SF) and $20.84\%$ (ALIE), No Phase spikes to $18.67\%$ (SF), and Multi-Krum rises to $11.45\%$ (ALIE). Likewise, under ALIE collusion, Multi-Krum virtually erases Class~3 ($0.80\%$ stationary / $0.53\%$ shifted recall) and FedAvg collapses to $0.00\%$, while Q-TDAW maintains $22.31 \pm 5.51\%$ stationary and $49.82 \pm 36.72\%$ shifted recall---closely tracking its Drift-Only baseline ($21.02\%$ / $51.01\%$). FLTrust$^\dagger$ attains higher Class-3 recall ($46.07\text{--}53.85\%$ stationary, $72.63\text{--}93.48\%$ shifted) strictly because its balanced $296$-sample root set contains $18.92\%$ Class~3 flows ($20\times$ the true global prevalence).
+
+\begin{table*}[t]
+\centering
+\caption{Post-Onset Final-Round Minority-Class Recall (Class~3: \emph{DictionaryBruteForce}, C3-Rec) and Attack-to-Benign False-Negative Rate (A$\to$B) Across Attack Scenarios (Mean $\pm$ Std, \%, 5 Trials).}
+\label{tab:security_metrics}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{l cc cc cc}
+\toprule
+\multirow{2}{*}{\textbf{Method}} & \multicolumn{2}{c}{\textbf{Adaptive Sign-Flip}} & \multicolumn{2}{c}{\textbf{ALIE Collusion}} & \multicolumn{2}{c}{\textbf{Adaptive Label-Flip}} \\
+\cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-7}
+& C3-Rec (\%)$\uparrow$ & A$\to$B (\%)$\downarrow$ & C3-Rec (\%)$\uparrow$ & A$\to$B (\%)$\downarrow$ & C3-Rec (\%)$\uparrow$ & A$\to$B (\%)$\downarrow$ \\
+\midrule
+FedAvg & $4.51 \pm 8.83$ & $40.55 \pm 41.94$ & $0.00 \pm 0.00$ & $20.84 \pm 43.76$ & $0.00 \pm 0.00$ & $100.00 \pm 0.00$ \\
+Multi-Krum & $19.97 \pm 2.98$ & $1.27 \pm 0.15$ & $0.80 \pm 1.79$ & $11.45 \pm 22.70$ & $16.69 \pm 9.94$ & $11.17 \pm 22.38$ \\
+Trimmed Mean & $20.05 \pm 4.39$ & $1.05 \pm 0.59$ & $7.51 \pm 15.35$ & $26.28 \pm 34.11$ & $20.05 \pm 4.39$ & $1.63 \pm 0.46$ \\
+FLTrust$^\dagger$ & $48.26 \pm 30.45$ & $0.92 \pm 0.51$ & $47.76 \pm 28.82$ & $0.92 \pm 0.52$ & $46.07 \pm 29.30$ & $0.93 \pm 0.45$ \\
+Rep-Decay Heuristic & $4.54 \pm 8.33$ & $38.26 \pm 41.49$ & $6.31 \pm 4.93$ & $1.00 \pm 0.32$ & $3.84 \pm 8.58$ & $19.51 \pm 47.44$ \\
+Q-TDAW (No Phase) & $11.55 \pm 12.22$ & $18.67 \pm 24.31$ & $17.17 \pm 20.86$ & $1.16 \pm 0.52$ & $9.96 \pm 10.17$ & $37.27 \pm 38.26$ \\
+Linear-TDAW & $21.24 \pm 8.12$ & $0.94 \pm 0.34$ & $25.14 \pm 11.94$ & $1.02 \pm 0.23$ & $11.86 \pm 9.99$ & $38.78 \pm 50.12$ \\
+\textbf{Q-TDAW (Ours)} & $22.83 \pm 7.27$ & $1.19 \pm 0.18$ & $22.31 \pm 5.51$ & $1.12 \pm 0.10$ & $18.20 \pm 11.64$ & $19.93 \pm 41.58$ \\
+\bottomrule
+\multicolumn{7}{p{0.96\textwidth}}{\footnotesize $^\dagger$~FLTrust's balanced 296-sample root set contains $18.92\%$ Class~3 flows (vs.\ $0.94\%$ globally), inflating its C3-Rec. Drift-only control for Q-TDAW: C3-Rec $21.02 \pm 4.15\%$, A$\to$B $1.15 \pm 0.16\%$.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{fig4_failure_mode_lf_t4.pdf}
+    \caption{Diagnostic trajectory of the outlier Adaptive Label-Flip trial (Trial~4), illustrating how Non-IID variance allows coordinated label-flipping clients to temporarily align with the majority-benign consensus in a root-free setting (analyzed in Section~\ref{sec:discussion}).}
+    \label{fig:failure_lf}
+\end{figure*}
+
+\section{Discussion, Failure-Mode Analysis, and Limitations}
+\label{sec:discussion}
+
+\subsection{Root-Free Consensus Hijacking Under Adaptive Label-Flip}
+While Q-TDAW reliably neutralizes Adaptive Sign-Flip and ALIE collusion, the Adaptive Label-Flip benchmark (Table~\ref{tab:final_lf_5t}) exposes an instructive outlier boundary condition. Across five independent trials, Q-TDAW achieves $75.05 \pm 18.58\%$ Post-F1, $81.15 \pm 15.98\%$ Shift-F1, and $13.40 \pm 19.17\%$ MalW, with an Attack-to-Benign false-negative rate of $19.93 \pm 41.58\%$ (Table~\ref{tab:security_metrics}). This bimodal dispersion arises from a single outlier trial (Trial~4, visualized in Fig.~\ref{fig:failure_lf}), whereas the remaining trials stay close to clean-baseline behavior.
+
+The structural cause differs fundamentally from both Sign-Flip and ALIE:
+\begin{itemize}
+    \item Under \textbf{Adaptive Sign-Flip}, inverting $\Delta_i^{(t)}$ forces negative alignment against the leave-one-out classifier-head median ($c_{\mathrm{loo},i} < 0$), immediately triggering Channel~1 ($z_{\mathrm{dir}}$).
+    \item Under \textbf{ALIE Collusion}, submitting identical crafted vectors induces abnormally tight pairwise cosine similarity relative to dispersed honest peers, immediately triggering the Fisher-$z$ lower semi-MAD phase-locking detector in Channel~3 ($z_{\mathrm{col}}$).
+    \item Under \textbf{Adaptive Label-Flip} ($y \leftarrow 0$), each attacker trains legitimately on real local IoT feature distributions with flipped benign labels. When extreme Non-IID heterogeneity ($\alpha = 0.3$) leaves honest clients with sparse or skewed attack classes, the benign-biased updates produced by label-flipping clients can occasionally align positively with the LOO median ($c_{\mathrm{loo},i} \ge 0$), stay within benign Euclidean energy bounds ($z_{\mathrm{ene}} \approx 0$), and retain enough local training diversity to avoid hyper-coherent phase-locking ($z_{\mathrm{col}} \approx 0$). Once accepted, spoofed validation scores ($F_i^{(t)} \leftarrow B_i$) and positive feedback in $H_i^{(t)}$ reinforce the hijacked majority-benign consensus.
+\end{itemize}
+
+Crucially, this failure mode characterizes an inherent tension of \emph{root-data-free} geometric defenses under severe class skew: without any class-labeled reference anchor, distinguishing a compromised node that predicts ``benign'' everywhere from an honest node whose Non-IID partition genuinely contains mostly benign traffic becomes ill-posed when peer gradients scatter. By contrast, FLTrust$^\dagger$ avoids this drift toward benign predictions ($1.22\%$ MalW, $0.93\%$ Attack-to-Benign) specifically because its clean $296$-sample root dataset anchors the true attack-class directions. A promising root-free mitigation for future versions of Q-TDAW is \emph{class-row head interferometry}: monitoring directional asymmetry across individual output-layer rows (comparing the Benign class row against attack-class rows inside $\mathbf{c}_i^{(t)}$) rather than aggregating the classifier head into a single cosine scalar, since $y \leftarrow 0$ flipping disproportionately amplifies Class~0 logit biases while suppressing attack-class weights.
+
+\subsection{Practical Deployment, Scalability, and Overhead}
+Because Q-TDAW evaluates Born-rule interference probabilities ($\cos^2, \sin^2$) and unitary $R_y$ rotations analytically on classical hardware, it requires no quantum processor or circuit simulator and introduces zero extra uplink or downlink communication overhead beyond standard metadata-enabled FIDS protocols. Across all four benchmark scenarios, GPU-accelerated server aggregation averages $136.2\text{--}139.2~\text{ms}$ per round (approximately $4.6\text{--}4.7\%$ of a sequential single-GPU simulated round, and measured solely as server-side aggregation latency in our single-GPU setup). Comparing against internal baselines confirms that the quantum-inspired phase and trust-memory layers add modest incremental cost: Q-TDAW differs from \emph{No Phase} ($135.2\text{--}137.7~\text{ms}$) and \emph{Linear-TDAW} ($134.5\text{--}137.3~\text{ms}$) by only up to $2.2~\text{ms}$ across scenarios, while the worst-case median-norm cap adds roughly $4.8~\text{ms}$ (\emph{No Cap}: $131.4~\text{ms}$ vs.\ Q-TDAW: $136.2~\text{ms}$ under Sign-Flip). Although FedAvg ($4.4\text{--}4.6~\text{ms}$), Multi-Krum ($12.2\text{--}14.3~\text{ms}$), FoolsGold ($16.3~\text{ms}$), and Trimmed Mean ($15.3\text{--}17.5~\text{ms}$) aggregate faster, they either collapse under Sign-Flip/ALIE, admit residual colluder weight, or require prior knowledge of $f$. Even FLTrust$^\dagger$ ($58.3\text{--}60.4~\text{ms}$) requires server-side training each round plus continuous curation of a clean, drift-synchronized root dataset.
+
+From a scaling standpoint, the direct LOO median implementation incurs $\mathcal{O}(N^2 P_{\mathrm{tr}})$ server-side work per round, which is comfortably fast for cross-silo edge gateways ($N \approx 20\text{--}50$). For large-scale IoT deployments ($N \gg 100$), the $N$ leave-one-out coordinate-wise medians alone can be computed in $\mathcal{O}(N P_{\mathrm{tr}})$ time by storing only the two central order statistics per parameter coordinate and selecting each peer-exclusive median in $\mathcal{O}(1)$ time; nonetheless, evaluating the pairwise cosine matrices $P^{\mathrm{full}}, P^{\mathrm{cls}}$ still requires $\mathcal{O}(N^2 P_{\mathrm{tr}})$ time and $\mathcal{O}(N^2)$ memory unless paired with sub-quadratic similarity approximations.
+
+\subsection{Limitations and Threats to Validity}
+To maintain rigorous scientific transparency, several scope limitations warrant explicit discussion:
+\begin{enumerate}
+    \item \textbf{Single Benchmark Dataset:} Our five-trial evaluation uses nine fixed CSV shards of CIC-IoT-2023 ($60{,}568$ flows, four classes, severe Class-3 imbalance). Validating transferability across additional IoT and IoMT intrusion benchmarks (such as CIC-IoMT-2024 \cite{dadkhah2024ciciomt2024} with MQTT and ARP-spoofing traffic) and alternative backbone architectures (e.g., 1D-CNN or tabular transformers) remains important future work.
+    \item \textbf{Statistical Power Under High Variance:} With $n=5$ independent trials and strict two-sided Holm--Bonferroni correction, large mean gains can fail to reach significance whenever a baseline exhibits wide cross-trial variance (e.g., ALIE Post-F1 vs.\ Multi-Krum: $83.38\%$ vs.\ $49.76\%$, baseline std $20.65\%$, $\mathrm{df}=4$), even though tighter metrics such as Shift-F1 ($p_{\mathrm{Holm}} = 0.002$) and MalW ($p_{\mathrm{Holm}} < 0.05$ vs.\ all baselines) clear significance comfortably. Increasing trial counts ($n=10\text{--}20$) alongside non-parametric tests will further sharpen inference.
+    \item \textbf{Drift Schedules and Attack Coverage:} The quantitative tables evaluate abrupt subspace drift and three core adaptive attacks (Sign-Flip, ALIE, and Label-Flip). Systematic multi-trial benchmarking under gradual, recurring, and asynchronous drift schedules, as well as extreme scaling (e.g., $-5\times$), inner-product manipulation \cite{xie2020fall}, and targeted backdoor triggers, is left for subsequent evaluation.
+    \item \textbf{Honest-Majority and Clean-Calibration Assumptions:} The lower semi-MAD estimator in Channel~3 is designed for strictly minority coalitions ($|\mathcal{M}| < N/2$) and cannot defend against a majority takeover. Likewise, freezing $(B_i, n_{\mathrm{stat},i})$ at $t=W_{\mathrm{cal}}=5$ assumes clients behave honestly during the initial calibration window; adversaries active from round~1, or legitimate edge nodes experiencing genuine long-term data-volume growth, would motivate windowed re-calibration safeguards.
+    \item \textbf{Quantum-Inspired Formalism vs.\ Quantum Hardware:} No physical quantum speedup or QPU execution is claimed in this study. Q-TDAW borrows the geometric structure of interferometric phase interference and unitary $R_y$ evolution to construct a well-behaved, norm-preserving classical aggregation rule.
+    \item \textbf{Server Visibility and Privacy:} Because LOO interferometry inspects plaintext client updates $\{\Delta_i^{(t)}\}$, Q-TDAW is not directly compatible with naive black-box secure aggregation that hides individual updates entirely. Integrating interferometric scoring with multi-party computation (MPC), trusted execution environments (TEEs) \cite{rieger2024crowdguard}, or low-dimensional differentially private update sketches is an open engineering challenge.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented \textbf{Q-TDAW}, a server-side, $f$-agnostic, and root-data-free aggregation framework for Byzantine-resilient federated intrusion detection under concurrent Non-IID concept drift and adaptive poisoning. By combining tri-channel leave-one-out peer-referenced interferometry (classifier-head directional opposition, full-update Euclidean energy excess, and Fisher-$z$ lower semi-MAD phase-locking), Born-rule interference weighting, a drift-protected unitary $R_y$ trust memory, and worst-case median-norm capping, Q-TDAW decouples legitimate subspace adaptation from malicious manipulation without relying on clean central reference data or knowing the attacker count $f$ in advance.
+
+Extensive five-trial experiments on $60{,}568$ real-world CIC-IoT-2023 flows demonstrate strong resilience across competing metrics: under ALIE collusion ($30\%$ attackers, $25\%$ honest drift), Q-TDAW achieves $83.38 \pm 1.59\%$ Post-F1, $87.47 \pm 6.07\%$ Shift-F1, and $0.00 \pm 0.00\%$ malicious weight share, outperforming Multi-Krum and Trimmed Mean even when both receive exact oracle knowledge of $f=6$ ($45.16\%$ and $58.22\%$ Post-F1, respectively, with Multi-Krum selecting all $6/14 = 42.86\%$ colluders) and significantly outperforming collusion-aware FoolsGold on malicious weight elimination ($0.00\%$ vs.\ $10.88\%$, $p = 0.0117$). Under Adaptive Sign-Flip with metric spoofing and $3\times$ sample inflation, Q-TDAW attains $83.29 \pm 1.56\%$ Post-F1, cuts malicious weight to $3.38 \pm 1.82\%$ (significantly below every evaluated baseline), retains $37.86 \pm 10.22\%$ honest-drift weight, and keeps Attack-to-Benign false negatives at $1.19 \pm 0.18\%$. Under benign drift-only control, Q-TDAW matches unconstrained FedAvg ($83.22\%$ vs.\ $83.33\%$ Post-F1) with no statistically significant utility loss and runs in $136.2\text{--}139.2~\text{ms}$ per aggregation round on GPU. Controlled ablations against \emph{No Phase}, \emph{Linear-TDAW}, \emph{No Mem}, and \emph{No Cap}, together with a five-trial hyperparameter sensitivity study across $(\lambda_\phi, \gamma_{\mathrm{prot}}, \kappa)$, confirm the distinct contribution and broad operating stability of nonlinear Born-rule suppression and persistent unitary trust memory, while our diagnostic analysis of the Adaptive Label-Flip outlier highlights consensus hijacking as a key boundary condition for root-free defenses. Future work will incorporate class-row head interferometry to close this label-flip gap, extend validation to CIC-IoMT-2024 and non-abrupt drift regimes, benchmark $\mathcal{O}(N P_{\mathrm{tr}})$ order-statistic LOO medians at large federation scales, and explore privacy-preserving TEE/MPC integration.
+
+\section*{Data and Code Availability}
+The CIC-IoT-2023 dataset is publicly available from the Canadian Institute for Cybersecurity \cite{neto2023ciciot2023}. The complete Q-TDAW implementation, exact nine-shard manifest, five-trial result CSVs (including FoolsGold and sensitivity sweeps), figure-generation scripts, and LaTeX tables supporting this study are available at \url{https://github.com/mlaki20788/Q-TDAW-FIDS}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
