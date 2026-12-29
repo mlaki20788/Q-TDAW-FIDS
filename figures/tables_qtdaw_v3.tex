@@ -1,0 +1,135 @@
+% Verified IEEE LaTeX Tables for Q-TDAW v3.2 (Auto-generated directly from final_v3 CSVs)
+% Requires: \usepackage{booktabs}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark Results on CIC-IoT-2023 under Adaptive Sign-Flip (30\% Mal., 25\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials; post-onset metrics averaged over rounds $t=11\text{--}20$).}
+\label{tab:final_sf_5t}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+FedAvg & $29.70 \pm 11.94^{*}$ & $28.33 \pm 13.94^{*}$ & $53.37 \pm 13.15^{*}$ & $59.28 \pm 6.19^{*}$ & $13.54 \pm 4.56^{*}$ & 4.5 \\
+Multi-Krum & $82.75 \pm 1.20$ & $86.43 \pm 3.08$ & $\mathbf{-0.75 \pm 1.92}$ & $10.53 \pm 3.60^{*}$ & $31.87 \pm 3.28$ & 12.8 \\
+Trimmed Mean & $78.85 \pm 4.40$ & $78.97 \pm 5.07$ & $3.87 \pm 4.09$ & $18.20 \pm 1.63^{*}$ & $27.29 \pm 2.34$ & 15.3 \\
+FLTrust$^\dagger$ & $78.83 \pm 2.41$ & $79.77 \pm 3.84$ & $1.54 \pm 4.14$ & $28.95 \pm 11.67^{*}$ & $23.65 \pm 9.43$ & 59.9 \\
+XAI-FedIDS & $48.43 \pm 11.81^{*}$ & $46.14 \pm 16.92$ & $34.56 \pm 12.84^{*}$ & $41.23 \pm 8.83^{*}$ & $16.47 \pm 8.80^{*}$ & 4.5 \\
+\midrule
+Q-TDAW (No Phase) & $69.06 \pm 7.28$ & $67.91 \pm 9.69$ & $14.08 \pm 8.52$ & $33.09 \pm 5.68^{*}$ & $21.99 \pm 6.50^{*}$ & 136.3 \\
+Linear-TDAW & $77.92 \pm 4.65$ & $77.32 \pm 2.78$ & $5.16 \pm 4.89$ & $26.34 \pm 4.29^{*}$ & $24.90 \pm 6.51$ & 137.1 \\
+\textbf{Q-TDAW (Ours)} & $\mathbf{83.29 \pm 1.56}$ & $\mathbf{86.99 \pm 5.91}$ & $-0.41 \pm 1.18$ & $\mathbf{3.38 \pm 1.82}$ & $\mathbf{37.86 \pm 10.22}$ & 136.2 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^\dagger$~FLTrust uses a clean 296-sample server root set. $^*$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=7$).}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark Results on CIC-IoT-2023 under ALIE Collusion (30\% Mal., 25\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials; post-onset metrics averaged over rounds $t=11\text{--}20$).}
+\label{tab:final_alie_5t}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+FedAvg & $43.39 \pm 25.24$ & $30.62 \pm 12.92^{*}$ & $39.68 \pm 25.02$ & $59.28 \pm 6.19^{*}$ & $13.54 \pm 4.56^{*}$ & 4.6 \\
+Multi-Krum & $49.76 \pm 20.65$ & $26.42 \pm 8.01^{*}$ & $32.25 \pm 21.57$ & $40.00 \pm 0.00^{*}$ & $17.47 \pm 6.50$ & 14.2 \\
+Trimmed Mean & $56.91 \pm 16.44$ & $33.13 \pm 4.79^{*}$ & $25.81 \pm 15.76$ & $19.67 \pm 0.25^{*}$ & $26.73 \pm 2.66$ & 16.6 \\
+FLTrust$^\dagger$ & $79.30 \pm 2.42$ & $79.27 \pm 2.08$ & $1.07 \pm 6.03$ & $8.88 \pm 3.32^{*}$ & $28.65 \pm 12.02$ & 60.1 \\
+XAI-FedIDS & $68.99 \pm 10.42$ & $56.45 \pm 16.22$ & $14.00 \pm 10.88$ & $38.10 \pm 6.18^{*}$ & $17.79 \pm 7.07^{*}$ & 4.6 \\
+\midrule
+Q-TDAW (No Phase) & $74.81 \pm 6.18$ & $62.06 \pm 15.09$ & $8.33 \pm 6.83$ & $33.14 \pm 5.64^{*}$ & $21.85 \pm 6.27^{*}$ & 137.1 \\
+Linear-TDAW & $79.79 \pm 2.85$ & $72.05 \pm 11.85$ & $3.29 \pm 3.41$ & $26.33 \pm 4.65^{*}$ & $24.88 \pm 6.43^{*}$ & 137.0 \\
+\textbf{Q-TDAW (Ours)} & $\mathbf{83.38 \pm 1.59}$ & $\mathbf{87.47 \pm 6.07}$ & $\mathbf{-0.49 \pm 0.94}$ & $\mathbf{0.00 \pm 0.00}$ & $\mathbf{35.52 \pm 6.89}$ & 139.2 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^\dagger$~FLTrust uses a clean 296-sample server root set. $^*$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=7$).}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark Results on CIC-IoT-2023 under Adaptive Label-Flip (30\% Mal., 25\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials; post-onset metrics averaged over rounds $t=11\text{--}20$).}
+\label{tab:final_lf_5t}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+FedAvg & $20.78 \pm 3.92^{*}$ & $20.20 \pm 4.94^{*}$ & $62.29 \pm 5.20^{*}$ & $59.28 \pm 6.19^{*}$ & $13.54 \pm 4.56^{*}$ & 4.4 \\
+Multi-Krum & $79.53 \pm 7.92$ & $81.44 \pm 9.84$ & $2.47 \pm 5.68$ & $21.47 \pm 4.91$ & $26.67 \pm 4.71$ & 13.3 \\
+Trimmed Mean & $\mathbf{82.92 \pm 1.39}$ & $\mathbf{83.13 \pm 5.94}$ & $\mathbf{-0.20 \pm 0.96}$ & $27.47 \pm 1.62$ & $23.62 \pm 2.62$ & 15.4 \\
+FLTrust$^\dagger$ & $79.97 \pm 2.40$ & $80.44 \pm 2.67$ & $0.40 \pm 6.07$ & $\mathbf{1.22 \pm 1.44}$ & $\mathbf{31.30 \pm 11.71}$ & 59.5 \\
+XAI-FedIDS & $63.78 \pm 18.71$ & $55.38 \pm 19.77$ & $19.21 \pm 19.48$ & $36.28 \pm 6.39$ & $18.53 \pm 6.52$ & 4.6 \\
+\midrule
+Q-TDAW (No Phase) & $70.65 \pm 16.42$ & $66.64 \pm 19.41$ & $12.49 \pm 16.83$ & $33.08 \pm 5.68$ & $21.98 \pm 6.36$ & 136.2 \\
+Linear-TDAW & $67.67 \pm 18.64$ & $67.55 \pm 17.80$ & $15.40 \pm 19.36$ & $32.44 \pm 7.68$ & $22.82 \pm 5.95$ & 136.3 \\
+\textbf{Q-TDAW (Ours)} & $75.05 \pm 18.58$ & $81.15 \pm 15.98$ & $7.84 \pm 18.61$ & $13.40 \pm 19.17$ & $31.09 \pm 9.04$ & 136.8 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^\dagger$~FLTrust uses a clean 296-sample server root set. $^*$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=7$).}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmark Results on CIC-IoT-2023 under Drift-Only Control (0\% Mal., 40\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials; post-onset metrics averaged over rounds $t=11\text{--}20$).}
+\label{tab:final_none_5t}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+FedAvg & $83.33 \pm 1.55$ & $87.66 \pm 5.69$ & $-0.27 \pm 0.30$ & $0.00 \pm 0.00$ & $38.03 \pm 11.27$ & 4.4 \\
+Multi-Krum & $82.97 \pm 1.30$ & $85.57 \pm 3.36$ & $\mathbf{-0.96 \pm 1.45}$ & $0.00 \pm 0.00$ & $36.13 \pm 11.17$ & 12.7 \\
+Trimmed Mean & $83.05 \pm 1.52$ & $87.41 \pm 4.28$ & $-0.33 \pm 0.38$ & $0.00 \pm 0.00$ & $37.60 \pm 4.77$ & 15.3 \\
+FLTrust$^\dagger$ & $79.06 \pm 2.70$ & $79.61 \pm 3.34$ & $1.31 \pm 6.03$ & $0.00 \pm 0.00$ & $\mathbf{39.66 \pm 10.12}$ & 58.3 \\
+XAI-FedIDS & $83.33 \pm 1.76$ & $87.01 \pm 5.20$ & $-0.34 \pm 0.37$ & $0.00 \pm 0.00$ & $33.33 \pm 10.03$ & 4.4 \\
+\midrule
+Q-TDAW (No Phase) & $\mathbf{83.47 \pm 1.73}$ & $87.97 \pm 5.68$ & $-0.33 \pm 0.58$ & $0.00 \pm 0.00$ & $37.73 \pm 11.09$ & 135.2 \\
+Linear-TDAW & $83.32 \pm 1.45$ & $\mathbf{88.07 \pm 5.67}$ & $-0.24 \pm 0.25$ & $0.00 \pm 0.00$ & $38.02 \pm 9.62$ & 134.5 \\
+\textbf{Q-TDAW (Ours)} & $83.22 \pm 1.45$ & $87.66 \pm 5.59$ & $-0.34 \pm 0.24$ & $0.00 \pm 0.00$ & $38.14 \pm 8.65$ & 136.3 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^\dagger$~FLTrust uses a clean 296-sample server root set. No statistically significant differences vs.\ Q-TDAW ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=7$).}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Extended Baselines and Fine-Grained Component Ablation under Adaptive Sign-Flip (30\% Mal., 25\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials).}
+\label{tab:extended_sf_ablation}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+FedProx & $30.44 \pm 12.84^{*}$ & $29.01 \pm 14.13^{*}$ & $52.61 \pm 13.89^{*}$ & $59.28 \pm 6.19^{*}$ & $13.54 \pm 4.56^{*}$ & 4.5 \\
+FedTrust & $31.36 \pm 12.18^{*}$ & $29.70 \pm 14.66^{*}$ & $51.63 \pm 12.94^{*}$ & $63.35 \pm 6.96^{*}$ & $11.93 \pm 5.18^{*}$ & 4.7 \\
+\midrule
+Q-TDAW (No Mem) & $83.13 \pm 1.45$ & $86.02 \pm 4.99$ & $-0.09 \pm 0.88$ & $6.48 \pm 4.01$ & $33.86 \pm 7.90$ & 136.1 \\
+Q-TDAW (No Cap) & $\mathbf{83.33 \pm 1.57}$ & $\mathbf{87.21 \pm 5.97}$ & $-0.40 \pm 1.12$ & $3.41 \pm 1.93$ & $37.75 \pm 10.03$ & 131.4 \\
+\textbf{Q-TDAW (Ours)} & $83.29 \pm 1.56$ & $86.99 \pm 5.91$ & $\mathbf{-0.41 \pm 1.18}$ & $\mathbf{3.38 \pm 1.82}$ & $\mathbf{37.86 \pm 10.22}$ & 136.2 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^*$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=11$).}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Oracle Byzantine-Bound Sensitivity Analysis ($f=5$ Default vs.\ Exact Oracle $f=6$ under 30\% Malicious Clients and 25\% Honest Drift; Mean $\pm$ Std over 5 Independent Trials).}
+\label{tab:oracle_f6_sensitivity}
+\begin{tabular}{lcccccc}
+\toprule
+Method & Post-F1 (\%) $\uparrow$ & Shift-F1 (\%) $\uparrow$ & F1 Drop (pp) $\downarrow$ & MalW (\%) $\downarrow$ & HDrW (\%) $\uparrow$ & Agg (ms) \\
+\midrule
+\multicolumn{7}{l}{\textit{Panel A: ALIE Collusion (30\% Malicious, 25\% Honest Drift)}} \\
+Multi-Krum ($f=5$, default) & $49.76 \pm 20.65$ & $26.42 \pm 8.01^{*}$ & $32.25 \pm 21.57$ & $40.00 \pm 0.00^{*}$ & $17.47 \pm 6.50$ & 14.2 \\
+Multi-Krum ($f=6$, oracle) & $45.16 \pm 19.12^{*}$ & $26.28 \pm 6.12^{*}$ & $36.23 \pm 21.66$ & $42.86 \pm 0.00^{*}$ & $18.00 \pm 7.48$ & 12.4 \\
+Trimmed Mean ($f=5$, default) & $56.91 \pm 16.44$ & $33.13 \pm 4.79^{*}$ & $25.81 \pm 15.76$ & $19.67 \pm 0.25^{*}$ & $26.73 \pm 2.66$ & 16.6 \\
+Trimmed Mean ($f=6$, oracle) & $58.22 \pm 15.35$ & $31.61 \pm 6.65^{*}$ & $24.68 \pm 14.93$ & $12.08 \pm 0.32^{*}$ & $29.30 \pm 2.83$ & 16.3 \\
+\textbf{Q-TDAW (Ours, $f$-agnostic)} & $\mathbf{83.38 \pm 1.59}$ & $\mathbf{87.47 \pm 6.07}$ & $\mathbf{-0.49 \pm 0.94}$ & $\mathbf{0.00 \pm 0.00}$ & $\mathbf{35.52 \pm 6.89}$ & 139.2 \\
+\midrule
+\multicolumn{7}{l}{\textit{Panel B: Adaptive Sign-Flip (30\% Malicious, 25\% Honest Drift)}} \\
+Multi-Krum ($f=5$, default) & $82.75 \pm 1.20$ & $86.43 \pm 3.08$ & $-0.75 \pm 1.92$ & $10.53 \pm 3.60^{*}$ & $31.87 \pm 3.28$ & 12.8 \\
+Multi-Krum ($f=6$, oracle) & $82.70 \pm 1.33$ & $85.79 \pm 3.43$ & $\mathbf{-1.31 \pm 3.42}$ & $10.00 \pm 4.04^{*}$ & $31.43 \pm 6.06$ & 12.2 \\
+Trimmed Mean ($f=5$, default) & $78.85 \pm 4.40$ & $78.97 \pm 5.07$ & $3.87 \pm 4.09$ & $18.20 \pm 1.63^{*}$ & $27.29 \pm 2.34$ & 15.3 \\
+Trimmed Mean ($f=6$, oracle) & $79.60 \pm 4.46$ & $79.74 \pm 5.33$ & $3.30 \pm 4.01$ & $17.14 \pm 1.26^{*}$ & $26.97 \pm 2.97$ & 15.3 \\
+\textbf{Q-TDAW (Ours, $f$-agnostic)} & $\mathbf{83.29 \pm 1.56}$ & $\mathbf{86.99 \pm 5.91}$ & $-0.41 \pm 1.18$ & $\mathbf{3.38 \pm 1.82}$ & $\mathbf{37.86 \pm 10.22}$ & 136.2 \\
+\bottomrule
+\multicolumn{7}{l}{\footnotesize $^*$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}}<0.05$, two-sided paired $t$-test, $m=4$ per panel). Under ALIE, Multi-Krum ($f=6$) selects all 6 colluders ($6/14=42.86\%$ MalW).}
+\end{tabular}
+\end{table*}
