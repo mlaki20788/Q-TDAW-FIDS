@@ -1,0 +1,31 @@
+\begin{table*}[t]
+\centering
+\caption{Cross-Dataset Generalization on CIC-IoMT-2024 Including Modern Baselines (Mean $\pm$ Std, 5 Trials, Zero Hyperparameter Retuning).}
+\label{tab:ciciomt2024_5t}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Attack} & \textbf{Method} & \textbf{Post-F1 (\%)}$\uparrow$ & \textbf{Shift-F1 (\%)}$\uparrow$ & \textbf{MalW (\%)}$\downarrow$ & \textbf{HDrW (\%)}$\uparrow$ & \textbf{Agg (ms)} \\
+\midrule
+Adaptive Sign-Flip & FedAvg & $41.11 \pm 14.47^{*}$ & $39.64 \pm 11.26^{*}$ & $59.44 \pm 13.52^{*}$ & $14.53 \pm 5.09^{*}$ & $4.9$ \\
+ & Multi-Krum & $99.78 \pm 0.19$ & $99.54 \pm 0.41$ & $8.00 \pm 2.98$ & $33.33 \pm 0.00$ & $5.5$ \\
+ & Trimmed Mean & $98.89 \pm 1.15$ & $97.77 \pm 2.11$ & $15.21 \pm 2.84^{*}$ & $27.58 \pm 3.19$ & $7.4$ \\
+ & FoolsGold & $48.30 \pm 5.68^{*}$ & $44.75 \pm 9.43^{*}$ & $42.71 \pm 9.71^{*}$ & $25.86 \pm 6.91^{*}$ & $5.0$ \\
+ & RFA & $99.08 \pm 1.25$ & $99.07 \pm 0.90$ & $15.63 \pm 3.50^{*}$ & $27.74 \pm 6.04$ & $7.4$ \\
+ & Bucketing-Krum & $98.51 \pm 2.28$ & $99.12 \pm 0.76$ & $16.86 \pm 1.64^{*}$ & $30.43 \pm 1.48$ & $5.2$ \\
+ & FLTrust$^\dagger$ & $99.87 \pm 0.08$ & $99.72 \pm 0.16$ & $25.82 \pm 11.52$ & $25.89 \pm 6.85$ & $31.5$ \\
+ & \textbf{Q-TDAW (Ours)} & $99.24 \pm 0.71$ & $98.98 \pm 1.09$ & $5.40 \pm 5.11$ & $35.12 \pm 8.17$ & $120.8$ \\
+\midrule
+ALIE Collusion & FedAvg & $44.47 \pm 19.57^{*}$ & $44.84 \pm 22.83^{*}$ & $59.44 \pm 13.52^{*}$ & $14.53 \pm 5.09$ & $4.9$ \\
+ & Multi-Krum & $80.67 \pm 5.52^{*}$ & $72.74 \pm 3.66^{*}$ & $40.00 \pm 0.00^{*}$ & $18.00 \pm 8.89$ & $5.5$ \\
+ & Trimmed Mean & $80.92 \pm 6.42^{*}$ & $68.55 \pm 9.58^{*}$ & $19.99 \pm 0.16^{*}$ & $26.85 \pm 2.45$ & $7.9$ \\
+ & FoolsGold & $90.46 \pm 11.90$ & $86.07 \pm 14.96$ & $18.30 \pm 7.29^{*}$ & $36.67 \pm 8.07$ & $4.4$ \\
+ & RFA & $92.36 \pm 3.99$ & $92.11 \pm 6.12$ & $28.39 \pm 1.57^{*}$ & $23.99 \pm 3.11$ & $7.3$ \\
+ & Bucketing-Krum & $80.96 \pm 9.50^{*}$ & $80.84 \pm 7.97^{*}$ & $34.00 \pm 2.29^{*}$ & $22.00 \pm 1.98$ & $5.1$ \\
+ & FLTrust$^\dagger$ & $99.77 \pm 0.32$ & $99.53 \pm 0.65$ & $8.41 \pm 2.91^{*}$ & $28.46 \pm 7.04$ & $31.2$ \\
+ & \textbf{Q-TDAW (Ours)} & $99.32 \pm 0.77$ & $99.24 \pm 0.96$ & $0.00 \pm 0.00$ & $38.27 \pm 12.50$ & $125.2$ \\
+\bottomrule
+\multicolumn{7}{p{0.92\textwidth}}{\footnotesize $^\dagger$~FLTrust uses a clean 320-sample server root set. $^{*}$~Q-TDAW significantly outperforms the marked baseline ($p_{\mathrm{Holm}} < 0.05$, two-sided paired $t$-test, $m=7$).}
+\end{tabular}
+\end{table*}
